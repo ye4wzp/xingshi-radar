@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.github-trend-radar.daily</string>
+  <!-- macOS 隐私保护会阻止 launchd 直接启动的 zsh 访问「文稿」目录，
+       可经由 ~/Applications 下用 osacompile 生成的小 App 调用 scripts/daily.sh，见 README。
+       请将下方 __HOME__ 替换为你的用户主目录绝对路径（例如 /Users/yourname）。 -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/open</string>
+    <string>-W</string>
+    <string>-g</string>
+    <string>-j</string>
+    <string>__HOME__/Applications/星势趋势榜更新.app</string>
+  </array>
+  <!-- 每天 08:30；Mac 睡眠时会在唤醒后补跑 -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>8</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/tmp/github-trend-radar.launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/github-trend-radar.launchd.log</string>
+</dict>
+</plist>

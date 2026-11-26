@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.github-trend-radar.web</string>
+  <!-- 本机网页预览 http://localhost:8766（仅监听 127.0.0.1）。
+       请将下方 __HOME__ 替换为你的用户主目录绝对路径（例如 /Users/yourname）。 -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/open</string>
+    <string>-W</string>
+    <string>-g</string>
+    <string>-j</string>
+    <string>__HOME__/Applications/星势网页服务.app</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/github-trend-radar.web.launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/github-trend-radar.web.launchd.log</string>
+</dict>
+</plist>

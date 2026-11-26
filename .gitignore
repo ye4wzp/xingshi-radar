@@ -1,0 +1,5 @@
+site/data/
+__pycache__/
+.DS_Store
+state/
+logs/

@@ -1,0 +1,689 @@
+{
+  "domains": [
+    {
+      "id": "gh-trending",
+      "group": "雷达",
+      "name": "GitHub 官方热榜",
+      "description": "近 7 天上过 GitHub Trending 日/周/月榜或主要语言分榜的仓库，不限领域和标签",
+      "min_stars": 0,
+      "source": "trending",
+      "radar": true,
+      "languages": [
+        "",
+        "python",
+        "typescript",
+        "javascript",
+        "go",
+        "rust",
+        "c++",
+        "java",
+        "jupyter-notebook"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "new-repos",
+      "group": "雷达",
+      "name": "新秀雷达",
+      "description": "近 90 天新建、≥500★ 的仓库，不看标签",
+      "min_stars": 500,
+      "radar": true,
+      "queries": [
+        "created:{date-90}..{date-46}",
+        "created:>={date-45}"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "ai-agent",
+      "group": "AI 应用",
+      "name": "AI Agent",
+      "description": "Agent 框架、自主 Agent、多 Agent 协作",
+      "min_stars": 1000,
+      "queries": [
+        "topic:ai-agent",
+        "topic:ai-agents",
+        "topic:llm-agent",
+        "topic:autonomous-agents",
+        "topic:multi-agent"
+      ],
+      "keywords": [
+        "ai agent",
+        "ai agents",
+        "agentic",
+        "autonomous agent",
+        "multi-agent",
+        "智能体"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "ai-coding",
+      "group": "AI 应用",
+      "name": "AI 编程",
+      "description": "编程助手、代码生成、Claude Code 生态",
+      "min_stars": 2000,
+      "queries": [
+        "topic:ai-coding",
+        "topic:coding-assistant",
+        "topic:ai-coding-assistant",
+        "topic:code-generation",
+        "topic:claude-code",
+        "topic:vibe-coding"
+      ],
+      "keywords": [
+        "claude code",
+        "coding agent",
+        "coding assistant",
+        "code generation",
+        "codex",
+        "cursor",
+        "vibe coding",
+        "ai coding",
+        "编程助手"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "mcp",
+      "group": "AI 应用",
+      "name": "MCP",
+      "description": "Model Context Protocol 服务端、客户端与工具",
+      "min_stars": 1000,
+      "queries": [
+        "topic:mcp",
+        "topic:mcp-server",
+        "topic:model-context-protocol"
+      ],
+      "keywords": [
+        "mcp",
+        "model context protocol"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "rag",
+      "group": "AI 应用",
+      "name": "RAG · 知识库",
+      "description": "检索增强生成、GraphRAG、知识图谱",
+      "min_stars": 1000,
+      "queries": [
+        "topic:rag",
+        "topic:retrieval-augmented-generation",
+        "topic:graphrag",
+        "topic:knowledge-graph"
+      ],
+      "keywords": [
+        "rag",
+        "retrieval-augmented",
+        "retrieval augmented",
+        "graphrag",
+        "knowledge base",
+        "知识库"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "ai-chat",
+      "group": "AI 应用",
+      "name": "AI 对话",
+      "description": "ChatGPT 类客户端、聊天机器人、对话界面",
+      "min_stars": 2000,
+      "queries": [
+        "topic:chatgpt",
+        "topic:chatbot",
+        "topic:ai-chat",
+        "topic:llm-ui",
+        "topic:chat-ui"
+      ],
+      "keywords": [
+        "chatbot",
+        "chatgpt",
+        "chat ui",
+        "ai chat",
+        "聊天"
+      ],
+      "exclude": [],
+      "exclude_topics": [
+        "rag",
+        "retrieval-augmented-generation",
+        "graphrag"
+      ]
+    },
+    {
+      "id": "llm-dev",
+      "group": "AI 应用",
+      "name": "LLM 开发框架",
+      "description": "LangChain 类框架、LLMOps、提示词工程、评测",
+      "min_stars": 1000,
+      "queries": [
+        "topic:llm-framework",
+        "topic:langchain",
+        "topic:llmops",
+        "topic:prompt-engineering",
+        "topic:llm-evaluation"
+      ],
+      "keywords": [
+        "langchain",
+        "llmops",
+        "prompt engineering",
+        "llm framework",
+        "llm evaluation"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "llm-infra",
+      "group": "模型与多模态",
+      "name": "LLM 推理部署",
+      "description": "推理引擎、模型服务、本地大模型",
+      "min_stars": 500,
+      "queries": [
+        "topic:llm-inference",
+        "topic:llm-serving",
+        "topic:inference-engine",
+        "topic:local-llm",
+        "topic:ollama",
+        "topic:vllm"
+      ],
+      "keywords": [
+        "llm inference",
+        "inference engine",
+        "model serving",
+        "vllm",
+        "ollama",
+        "local llm",
+        "gguf",
+        "推理引擎"
+      ],
+      "exclude": [],
+      "exclude_topics": [
+        "rag",
+        "retrieval-augmented-generation",
+        "graphrag"
+      ]
+    },
+    {
+      "id": "ai-image",
+      "group": "模型与多模态",
+      "name": "AI 绘图",
+      "description": "Stable Diffusion、ComfyUI、文生图",
+      "min_stars": 1000,
+      "queries": [
+        "topic:stable-diffusion",
+        "topic:comfyui",
+        "topic:image-generation",
+        "topic:text-to-image",
+        "topic:diffusion-models"
+      ],
+      "keywords": [
+        "stable diffusion",
+        "comfyui",
+        "text-to-image",
+        "image generation",
+        "文生图",
+        "生图"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "ai-video",
+      "group": "模型与多模态",
+      "name": "AI 视频",
+      "description": "视频生成、数字人、口型驱动",
+      "min_stars": 300,
+      "queries": [
+        "topic:video-generation",
+        "topic:text-to-video",
+        "topic:ai-video",
+        "topic:talking-head",
+        "topic:digital-human"
+      ],
+      "keywords": [
+        "video generation",
+        "text-to-video",
+        "digital human",
+        "talking head",
+        "ai video",
+        "视频生成",
+        "数字人"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "ai-voice",
+      "group": "模型与多模态",
+      "name": "AI 语音",
+      "description": "TTS、语音识别、声音克隆",
+      "min_stars": 1000,
+      "queries": [
+        "topic:text-to-speech",
+        "topic:tts",
+        "topic:speech-recognition",
+        "topic:speech-to-text",
+        "topic:voice-cloning",
+        "topic:asr"
+      ],
+      "keywords": [
+        "tts",
+        "text-to-speech",
+        "speech recognition",
+        "speech-to-text",
+        "voice cloning",
+        "voice clone",
+        "asr",
+        "语音"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "browser",
+      "group": "自动化与效率",
+      "name": "浏览器自动化 · 爬虫",
+      "description": "无头浏览器、网页抓取、爬虫框架",
+      "min_stars": 500,
+      "queries": [
+        "topic:browser-automation",
+        "topic:web-scraping",
+        "topic:crawler",
+        "topic:scraper",
+        "topic:headless-browser"
+      ],
+      "keywords": [
+        "browser automation",
+        "web scraping",
+        "scraper",
+        "crawler",
+        "headless browser",
+        "playwright",
+        "puppeteer",
+        "爬虫"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "workflow",
+      "group": "自动化与效率",
+      "name": "工作流 · 低代码",
+      "description": "工作流引擎、低代码/无代码、RPA",
+      "min_stars": 300,
+      "queries": [
+        "topic:workflow-automation",
+        "topic:workflow-engine",
+        "topic:low-code",
+        "topic:no-code",
+        "topic:rpa"
+      ],
+      "keywords": [
+        "workflow automation",
+        "workflow engine",
+        "low-code",
+        "no-code",
+        "rpa",
+        "工作流",
+        "低代码"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "notes",
+      "group": "自动化与效率",
+      "name": "笔记 · 知识管理",
+      "description": "笔记软件、Obsidian 生态、PKM",
+      "min_stars": 500,
+      "queries": [
+        "topic:note-taking",
+        "topic:obsidian",
+        "topic:pkm",
+        "topic:knowledge-management",
+        "topic:markdown-editor"
+      ],
+      "keywords": [
+        "note-taking",
+        "notes app",
+        "obsidian",
+        "knowledge management",
+        "pkm",
+        "笔记"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "cli",
+      "group": "自动化与效率",
+      "name": "终端 · CLI",
+      "description": "命令行工具、终端、TUI",
+      "min_stars": 5000,
+      "queries": [
+        "topic:cli",
+        "topic:terminal",
+        "topic:tui",
+        "topic:command-line"
+      ],
+      "keywords": [
+        "cli",
+        "command-line",
+        "command line",
+        "terminal",
+        "tui",
+        "命令行",
+        "终端"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "finance",
+      "group": "行业",
+      "name": "投资 · 量化",
+      "description": "量化交易、回测、行情数据、投研 Agent",
+      "min_stars": 200,
+      "queries": [
+        "topic:quantitative-finance",
+        "topic:algorithmic-trading",
+        "topic:quantitative-trading",
+        "topic:quant",
+        "topic:backtesting",
+        "topic:trading-bot",
+        "topic:trading-strategies",
+        "topic:stock-market",
+        "topic:stock-analysis",
+        "topic:investing",
+        "topic:investment",
+        "topic:portfolio-optimization",
+        "topic:technical-analysis",
+        "topic:finance-api",
+        "A股 in:name,description",
+        "量化交易 in:name,description"
+      ],
+      "keywords": [
+        "quant",
+        "quantitative",
+        "trading",
+        "backtest",
+        "backtesting",
+        "stock",
+        "stocks",
+        "portfolio",
+        "hedge fund",
+        "financial",
+        "finance",
+        "investing",
+        "investment",
+        "量化交易",
+        "量化投资",
+        "量化策略",
+        "量化研究",
+        "量化平台",
+        "A股",
+        "股票",
+        "基金",
+        "投资",
+        "金融"
+      ],
+      "exclude": [
+        "RyanCodrai/turbovec",
+        "phoenix-zhou/goshop",
+        "phoenix-zhou/go-micro-shop",
+        "fighting41love/funNLP",
+        "cirosantilli/x86-bare-metal-examples",
+        "cirosantilli/cirosantilli",
+        "gege-circle/.github",
+        "Dujltqzv/Some-Many-Books",
+        "pxvr-official/1",
+        "panbinibn/OpenPacketFix_"
+      ]
+    },
+    {
+      "id": "crypto",
+      "group": "行业",
+      "name": "加密 · Web3",
+      "description": "区块链、以太坊、Solana、DeFi、智能合约",
+      "min_stars": 1000,
+      "queries": [
+        "topic:blockchain",
+        "topic:web3",
+        "topic:ethereum",
+        "topic:solana",
+        "topic:defi",
+        "topic:cryptocurrency",
+        "topic:smart-contracts"
+      ],
+      "keywords": [
+        "blockchain",
+        "web3",
+        "ethereum",
+        "solana",
+        "defi",
+        "crypto",
+        "smart contract",
+        "区块链",
+        "加密货币"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "robotics",
+      "group": "行业",
+      "name": "机器人 · 具身智能",
+      "description": "机器人、ROS、具身智能、人形机器人",
+      "min_stars": 500,
+      "queries": [
+        "topic:robotics",
+        "topic:embodied-ai",
+        "topic:ros",
+        "topic:ros2",
+        "topic:humanoid-robot"
+      ],
+      "keywords": [
+        "robot",
+        "robots",
+        "robotics",
+        "ros2",
+        "embodied",
+        "humanoid",
+        "人形机器人",
+        "机械臂",
+        "机器狗",
+        "机器人学",
+        "机器人控制",
+        "具身"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "ecommerce",
+      "group": "行业",
+      "name": "电商",
+      "description": "电商系统、Shopify 生态、商城",
+      "min_stars": 300,
+      "queries": [
+        "topic:ecommerce",
+        "topic:e-commerce",
+        "topic:shopify",
+        "topic:shop"
+      ],
+      "keywords": [
+        "e-commerce",
+        "ecommerce",
+        "shopify",
+        "online store",
+        "电商",
+        "商城"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "self-hosted",
+      "group": "开发与基础设施",
+      "name": "自托管",
+      "description": "可自部署的服务、Homelab",
+      "min_stars": 2000,
+      "queries": [
+        "topic:self-hosted",
+        "topic:selfhosted",
+        "topic:homelab"
+      ],
+      "keywords": [
+        "self-hosted",
+        "selfhosted",
+        "self hosted",
+        "homelab",
+        "自托管",
+        "私有部署"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "database",
+      "group": "开发与基础设施",
+      "name": "数据库",
+      "description": "数据库、向量数据库、时序/OLAP",
+      "min_stars": 3000,
+      "queries": [
+        "topic:database",
+        "topic:vector-database",
+        "topic:sql",
+        "topic:time-series-database",
+        "topic:olap"
+      ],
+      "keywords": [
+        "database",
+        "vector database",
+        "sql",
+        "olap",
+        "time-series",
+        "数据库"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "devops",
+      "group": "开发与基础设施",
+      "name": "DevOps · 云原生",
+      "description": "Kubernetes、Docker、可观测性、监控",
+      "min_stars": 5000,
+      "queries": [
+        "topic:kubernetes",
+        "topic:devops",
+        "topic:docker",
+        "topic:observability",
+        "topic:monitoring"
+      ],
+      "keywords": [
+        "kubernetes",
+        "k8s",
+        "docker",
+        "devops",
+        "observability",
+        "monitoring",
+        "运维"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "frontend",
+      "group": "开发与基础设施",
+      "name": "前端 · UI",
+      "description": "组件库、设计系统、前端框架",
+      "min_stars": 1000,
+      "queries": [
+        "topic:ui-components",
+        "topic:react-components",
+        "topic:component-library",
+        "topic:design-system",
+        "topic:frontend-framework"
+      ],
+      "keywords": [
+        "ui components",
+        "component library",
+        "design system",
+        "react components",
+        "tailwind",
+        "前端",
+        "组件库"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "security",
+      "group": "开发与基础设施",
+      "name": "安全",
+      "description": "安全工具、渗透测试、网络安全",
+      "min_stars": 5000,
+      "queries": [
+        "topic:security",
+        "topic:cybersecurity",
+        "topic:penetration-testing",
+        "topic:pentest",
+        "topic:hacking",
+        "topic:security-tools"
+      ],
+      "keywords": [
+        "security audit",
+        "security audits",
+        "security scanner",
+        "security tool",
+        "security tools",
+        "offensive security",
+        "red team",
+        "pentest",
+        "penetration testing",
+        "vulnerability",
+        "exploit",
+        "cybersecurity",
+        "渗透",
+        "网络安全",
+        "漏洞"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "gamedev",
+      "group": "开发与基础设施",
+      "name": "游戏开发",
+      "description": "游戏引擎、游戏开发",
+      "min_stars": 1000,
+      "queries": [
+        "topic:game-engine",
+        "topic:gamedev",
+        "topic:game-development"
+      ],
+      "keywords": [
+        "game engine",
+        "gamedev",
+        "game development",
+        "godot",
+        "unity",
+        "游戏引擎",
+        "游戏开发",
+        "独立游戏"
+      ],
+      "exclude": []
+    },
+    {
+      "id": "learning",
+      "group": "开发与基础设施",
+      "name": "学习资源 · 教程",
+      "description": "教程、学习路线、面试题、课程",
+      "min_stars": 3000,
+      "queries": [
+        "topic:tutorial",
+        "topic:roadmap",
+        "topic:interview-questions",
+        "topic:courses",
+        "topic:learning-resources"
+      ],
+      "keywords": [
+        "tutorial",
+        "tutorials",
+        "roadmap",
+        "course",
+        "courses",
+        "interview",
+        "教程",
+        "面试"
+      ],
+      "exclude": []
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+name: Update data & deploy
+
+on:
+  schedule:
+    - cron: "17 0 * * *" # 每天 UTC 00:17（北京时间 08:17），刚过 UTC 零点，昨天的数据已完整
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # 把增量状态写回 data 分支
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore state from data branch
+        run: |
+          mkdir -p state
+          if git fetch --depth=1 origin data; then
+            git show FETCH_HEAD:repos.json > state/repos.json
+          else
+            echo "no data branch yet, starting from scratch"
+          fi
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Fetch repos and star history
+        run: python scripts/fetch.py
+        env:
+          # 自带 GITHUB_TOKEN 限 1000 次/小时；配了 GH_PAT 则是 5000 次/小时，首次全量补数据会快很多
+          GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+
+      - name: Fetch Hacker News discussions
+        continue-on-error: true
+        run: python scripts/mentions.py
+
+      - name: Save state to data branch
+        run: |
+          cd state
+          git init -q -b data
+          git add repos.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "state $(date -u +%F)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

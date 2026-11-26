@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星势 · GitHub 领域趋势榜</title>
+<meta name="description" content="按细分领域查看 GitHub 仓库的总星数与近期增星趋势">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23101310'/><path d='M5 23l7-7 5 4 10-11' stroke='%23ff4d3d' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="brand">
+    <h1>星势</h1>
+    <p class="tagline">GitHub 领域趋势榜 <span class="sep">/</span> <span id="updated">载入中…</span></p>
+  </div>
+  <p id="stat" class="stat"></p>
+</header>
+
+<nav id="domains" class="catalog" aria-label="领域"></nav>
+
+<div class="ticker" aria-hidden="true"><div id="ticker" class="ticker-track"></div></div>
+
+<section class="controls" aria-label="筛选">
+  <div class="ctl">
+    <span class="ctl-label">趋势窗口</span>
+    <div class="seg" id="window">
+      <button data-v="7">7 天</button><button data-v="30">30 天</button><button data-v="90">90 天</button>
+    </div>
+  </div>
+  <div class="ctl">
+    <span class="ctl-label">排序</span>
+    <div class="seg" id="sort">
+      <button data-v="gain">增星</button><button data-v="rate">增速</button><button data-v="accel" title="本期增星对比上一期；90 天窗口按近 45 天对比前 45 天">加速</button><button data-v="stars">总星</button>
+    </div>
+  </div>
+  <div class="ctl ctl-range">
+    <span class="ctl-label">总星数 <output id="range-out"></output></span>
+    <div class="range">
+      <div class="range-fill" id="range-fill"></div>
+      <input type="range" id="range-min" min="0" max="1000" step="1" aria-label="总星数下限">
+      <input type="range" id="range-max" min="0" max="1000" step="1" aria-label="总星数上限">
+    </div>
+  </div>
+  <div class="ctl">
+    <span class="ctl-label">过滤</span>
+    <div class="seg toggles" id="flags">
+      <button data-v="c" title="awesome 合集、教程、书籍、面试题">隐藏合集</button><button data-v="i" title="超过半年没有推送">隐藏不活跃</button><button data-v="a" title="单日暴涨或 fork 极少，疑似刷星">隐藏异常</button>
+    </div>
+  </div>
+  <div class="ctl">
+    <label class="ctl-label" for="lang">语言</label>
+    <select id="lang"><option value="">全部</option></select>
+  </div>
+  <div class="ctl ctl-search">
+    <label class="ctl-label" for="q">搜索</label>
+    <input id="q" type="search" placeholder="名称 / 描述 / topic" autocomplete="off">
+  </div>
+</section>
+
+<main>
+  <div class="board-head">
+    <p id="summary" class="summary"></p>
+  </div>
+  <div class="board" role="table" aria-label="仓库榜单">
+    <div class="row row-head" role="row">
+      <span role="columnheader">#</span>
+      <span role="columnheader">仓库</span>
+      <span role="columnheader" class="num">总星</span>
+      <span role="columnheader" class="num" id="h-gain">增星</span>
+      <span role="columnheader" class="num">增速</span>
+      <span role="columnheader" class="spark-h">走势</span>
+    </div>
+    <div id="rows"></div>
+  </div>
+  <button id="more" class="more" hidden>显示更多</button>
+</main>
+
+<dialog id="detail" class="detail" aria-labelledby="detail-title"></dialog>
+<dialog id="compare" class="detail compare" aria-labelledby="compare-title"></dialog>
+
+<div id="tray" class="tray" hidden>
+  <span class="tray-label">对比</span>
+  <div id="tray-items" class="tray-items"></div>
+  <button id="tray-open" class="tray-open">开始对比</button>
+  <button id="tray-clear" class="tray-clear" aria-label="清空对比">清空</button>
+</div>
+
+<footer class="foot">
+  <p>数据来自 GitHub 搜索与 <code>/stargazers/history</code> 接口，每日更新。增星按 UTC 自然日统计到昨天为止。日常增星由每天的总星数差值得出（取消点星会抵扣），每个仓库每 7 天用 history 接口校准一次。增速 = 窗口内增星 ÷ 窗口起点总星数。领域由 <code>domains.json</code> 里的 topic 与关键词定义。</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
