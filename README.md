@@ -10,7 +10,11 @@
 [![MCP Server](https://img.shields.io/badge/MCP-4%20Read--Only%20Tools-10B981?style=flat-square)](#给-ai-用mcp-和-skill)
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748B?style=flat-square)](LICENSE)
 
+<p><img src="docs/media/hero-cover.png" alt="星势 · GitHub 领域趋势榜" width="860"></p>
+
 </div>
+
+## 界面预览
 
 ![星势 · GitHub 领域趋势榜界面预览](docs/preview.png)
 
