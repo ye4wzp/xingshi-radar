@@ -4,7 +4,8 @@
 
 **按 25 个细分领域 + 2 个无标签黑马雷达追踪 GitHub 仓库近 90 天每日增星，带刷星检测、Hacker News 讨论溯源、多仓库曲线对比、MCP Server 与 Agent Skill。**
 
-[![在线访问](https://img.shields.io/badge/▶_在线浏览-GitHub%20Pages-2563EB?style=for-the-badge)](https://ye4wzp.github.io/xingshi-radar/)
+[![在线访问](https://img.shields.io/badge/▶_在线浏览-radar.miaowu.app-D02F1C?style=for-the-badge)](https://radar.miaowu.app/)
+[![GitHub Pages 镜像](https://img.shields.io/badge/镜像-GitHub%20Pages-2563EB?style=for-the-badge)](https://ye4wzp.github.io/xingshi-radar/)
 
 [![每日自动更新](https://github.com/ye4wzp/xingshi-radar/actions/workflows/update.yml/badge.svg)](https://github.com/ye4wzp/xingshi-radar/actions/workflows/update.yml)
 [![MCP Server](https://img.shields.io/badge/MCP-4%20Read--Only%20Tools-10B981?style=flat-square)](#给-ai-用mcp-和-skill)
@@ -26,7 +27,7 @@ GitHub 官方 Trending 只有总榜和语言榜，很难按细分领域（如 AI
 
 - **数据管线**：`scripts/fetch.py` 按 `domains.json` 增量抓取近 90 天每日增星，`scripts/mentions.py` 补全 Hacker News 讨论溯源，输出到 `site/data/`。
 - **零依赖网页**：`site/` 是纯静态页面，无构建步骤、无第三方运行时依赖。
-- **自动部署**：`.github/workflows/update.yml` 每天 UTC 00:17 自动增量更新状态并发布到 GitHub Pages。
+- **自动部署**：`.github/workflows/update.yml` 每天 UTC 08:23（北京时间 16:23）自动增量更新状态并发布到 `data` 分支与 GitHub Pages；主站 `https://radar.miaowu.app/` 直接同步 `data` 分支产物。
 
 ## 雷达来源和关键词归类
 
@@ -39,16 +40,17 @@ GitHub 官方 Trending 只有总榜和语言榜，很难按细分领域（如 AI
 
 ## 页面功能
 
-- **多维排序**：增星、增速、加速、总星。「加速」是本期增星对比上一期（90 天窗口按近 45 天对比前 45 天），带平滑，日均 5 星以下的波动不算。
+- **多维排序与表头点击**：支持增星、增速、加速、总星，也可直接点击表格列头排序。「加速」是本期增星对比上一期（90 天窗口按近 45 天对比前 45 天），带平滑，日均 5 星以下的波动不算。
 - **排名变化**：`▲/▼` 表示跟昨天相比的名次变化（把窗口往前挪一天重新排）。
-- **过滤开关**：隐藏合集/教程（默认开启）、隐藏半年未更新、隐藏异常增长。
+- **过滤与快捷筛选**：隐藏合集/教程（默认开启）、隐藏半年未更新、隐藏异常增长，并支持「仅新项目」（近 180 天新建）和「仅 HN」（窗口期内有 ≥30 分 HN 讨论）。
+- **明暗主题切换**：默认跟随系统配色，刊头提供手动切换按钮（无闪烁加载、跨标签同步，切回系统配色时自动恢复跟随）。
 - **异常与分类标记**：在 `fetch.py` 的 `flags()` 里统一计算，页面、MCP、CLI 和选题脚本共用同一套规则：
-  - `anomaly` 异常增长：近 30 天增星 ≥500 且单日增星占比超过 60%（创建后 14 天内的上线爆发不算），或 fork 数不到星数的 1%（疑似刷星）。
+  - `anomaly` 异常增长：近 30 天增星 ≥500 且单日增星占比超过 60%（创建后 14 天内的上线爆发不算）；近 90 天增星 ≥500 且 fork 数不到星数的 1%，或近 90 天累计增星高出当前总星数 15% 以上（疑似大量掉星/清理刷星）；以及同一账号下 ≥3 个仓库触发异常时的关联低 fork 暴涨仓库。
   - `collection` 合集/教程：仓库名以 awesome 开头，或带教程、书籍、面试题类 topic。
   - `inactive` 半年没有推送。
-- **总览与收藏**：「全部领域」合并去重所有领域；「我的关注」只看收藏的仓库（存在浏览器 `localStorage` 里）。
-- **详情面板 & 为什么在涨**：点击任意一行查看 90 天每日增星图、所属领域、topics、异常原因，以及增星峰值前后（-1 天到 +2 天）是否有 ≥20 分的 Hacker News 帖子（图上橙色圆点为 HN 发帖日；窗口期内有 ≥30 分帖子的仓库会在榜单上显示「HN 分数」标记）。数据来自 `scripts/mentions.py`（只收录链接直指该仓库的 HN 帖子，未找到不代表没有在 X / Reddit 等渠道讨论）。
-- **多仓库对比**：每行的 `⊕` 或详情里的「加入对比」，最多选 4 个跨领域仓库，查看累计增星 / 7 日均曲线与指标对比表；选中状态写入 URL 的 `c=` 参数，可直接分享链接。
+- **总览、收藏与备份**：「全部领域」合并去重所有领域；「我的关注」只看收藏的仓库（存在浏览器 `localStorage` 里，支持导出/导入 JSON 备份）。
+- **详情面板 & 为什么在涨**：点击任意一行查看 90 天每日增星图（支持桌面悬停与移动端轻触准星明细）、所属领域、topics、异常原因，以及增星峰值前后（-1 天到 +2 天）是否有 ≥20 分的 Hacker News 帖子（图上橙色圆点为 HN 发帖日；窗口期内有 ≥30 分帖子的仓库会在榜单上显示「HN 分数」标记）。数据来自 `scripts/mentions.py`（按时间窗反向拉取近 90 天全部指向 GitHub 的 HN 帖子，十几秒即可覆盖全部在榜仓库；未找到不代表没有在 X / Reddit 等渠道讨论）。
+- **多仓库对比**：每行的 `⊕` 或详情里的「加入对比」，最多选 4 个跨领域仓库，查看累计增星 / 7 日均曲线（支持悬停/轻触准星对比）与指标对比表；选中状态写入 URL 的 `c=` 参数，弹窗内支持一键复制分享链接。
 
 ## 给 AI 用：MCP 和 Skill
 
@@ -83,13 +85,13 @@ Claude Desktop、Cursor、Gemini / Antigravity CLI 的 JSON 配置（放进各�
     "command": "uv",
     "args": ["run", "--script", "<repo-dir>/mcp-server/server.py"],
     "env": {
-      "RADAR_DATA": "https://ye4wzp.github.io/xingshi-radar/data"
+      "RADAR_DATA": "https://radar.miaowu.app/data"
     }
   }
 }
 ```
 
-> 加上 `RADAR_DATA=https://ye4wzp.github.io/xingshi-radar/data` 后，**不需要本地拉取任何数据**，MCP 和 CLI 会直接查询线上每日更新的静态数据！
+> 加上 `RADAR_DATA=https://radar.miaowu.app/data`（或 GitHub Pages 镜像 `https://ye4wzp.github.io/xingshi-radar/data`）后，**不需要本地拉取任何数据**，MCP 和 CLI 会直接查询线上每日更新的静态数据！
 
 ### Agent Skill
 
@@ -117,9 +119,10 @@ python3 scripts/candidates.py finance --top 30 [--exclude-dir /path/to/topics] >
 GitHub 自 2026-06 起不再公开 stargazers 列表，目前唯一的数据源是 `GET /repos/{owner}/{repo}/stargazers/history`。单次查询约 3 秒，每天全量拉几千个仓库跑不动，因此采用**增量更新**：
 
 - **日常**：搜索结果本身带总星数，与上次存下的总星数相减即为昨日增星，无需额外调接口。
-- **仅在三种情况调用 history 接口**：仓库首次出现补齐 90 天历史；断更超 7 天重新拉取；每天轮换校准 1/7 的仓库，修正差值算法误差（取消点星导致的净增偏差）。
-- **状态存储**：存放在 `state/repos.json`。GitHub Actions 中强推覆盖到独立的 `data` 分支，只保留 1 个 commit，仓库体积不会无限增长。
-- **配额控制**：单次运行最多调用 `HISTORY_BUDGET`（默认 `4000`）次 history 接口，超出部分自动留给下次运行。
+- **仅在三种情况调用 history 接口**：仓库首次出现补齐 90 天历史；断更超 7 天重新拉取；按 `chk` 校准时间戳轮换校准满 7 天的仓库（若被单次配额截断，下次优先补齐）。UTC 零点后前 10 小时内校准时，只覆写已定稿的 `daily[:-1]`，最新一日沿用差值推算以规避 GitHub 聚合延迟造成的校准日凹坑。
+- **状态与缓存部署**：增量状态 `repos.json` 与压缩后的 `site-data.tar.gz` 强推保存在独立的 `data` 分支（只保留 1 个 commit）。定时任务走完整抓取，仅修改 `site/` 时自动复用缓存数据在十几秒内完成 Pages 部署。
+- **超限自动拆分与配额控制**：单条 GitHub Search 命中 1,000 条上限时按星数区间自动二分补全；单次运行最多调用 `HISTORY_BUDGET`（默认 `4000`）次 history 接口，超出部分自动留给下次运行。
+- **自动测试**：运行 `python3 -m unittest discover -s tests -v` 可校验领域配置、反刷星规则、HN 反向抓取逻辑、缓存刷新以及 Python (`radar.py`) 与前端 (`site/app.js`) 指标公式的一致性。
 
 日常每天约调 1300 次接口，Actions 自带的 `GITHUB_TOKEN`（1000 次/小时）一个多小时可跑完。首次全量补数据约需 9000 次；想提速可在仓库 Secrets 中配置 `GH_PAT`（fine-grained token，仅需 Public Repo 只读权限，额度提升至 5000 次/小时）。
 

@@ -2,13 +2,21 @@ name: Update data & deploy
 
 on:
   schedule:
-    - cron: "17 0 * * *" # 每天 UTC 00:17（北京时间 08:17），刚过 UTC 零点，昨天的数据已完整
+    - cron: "23 8 * * *" # 每天 UTC 08:23（北京时间 16:23），避开 UTC 零点高峰且 /stargazers/history 已基本定稿
   workflow_dispatch:
+    inputs:
+      skip_fetch:
+        description: "跳过数据抓取，直接复用 data 分支缓存数据部署静态站点"
+        type: boolean
+        default: false
   push:
     branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/update.yml"
 
 permissions:
-  contents: write # 把增量状态写回 data 分支
+  contents: write # 把增量状态与缓存数据写回 data 分支
   pages: write
   id-token: write
 
@@ -23,37 +31,100 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Restore state from data branch
+      - name: Decide build mode and restore from data branch
+        id: mode
         run: |
-          mkdir -p state
-          if git fetch --depth=1 origin data; then
+          mkdir -p state site/data
+          WANT_FAST="false"
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.skip_fetch }}" = "true" ]; then
+            WANT_FAST="true"
+          fi
+
+          HAS_CACHED_SITE_DATA="false"
+          set +e
+          git ls-remote --exit-code --heads origin data >/dev/null 2>&1
+          LS_RC=$?
+          set -e
+          if [ "$LS_RC" -eq 0 ]; then
+            git fetch --depth=1 origin data
+            if ! git cat-file -e FETCH_HEAD:repos.json 2>/dev/null; then
+              echo "error: origin/data exists but repos.json is missing; refusing to overwrite" >&2
+              exit 1
+            fi
             git show FETCH_HEAD:repos.json > state/repos.json
-          else
+            if git cat-file -e FETCH_HEAD:site-data.tar.gz 2>/dev/null; then
+              HAS_CACHED_SITE_DATA="true"
+            fi
+          elif [ "$LS_RC" -eq 2 ]; then
             echo "no data branch yet, starting from scratch"
+          else
+            echo "error: failed to inspect origin/data (exit $LS_RC); refusing to start from scratch" >&2
+            exit 1
+          fi
+
+          if [ "$WANT_FAST" = "true" ] && [ "$HAS_CACHED_SITE_DATA" = "true" ]; then
+            echo "Fast site-only deploy: restoring site/data from data branch"
+            git show FETCH_HEAD:site-data.tar.gz | tar -xzf - -C site/data
+            echo "run_fetch=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Full data update mode (want_fast=$WANT_FAST, has_cached=$HAS_CACHED_SITE_DATA)"
+            if [ "$HAS_CACHED_SITE_DATA" = "true" ]; then
+              for entry in ./mentions.json mentions.json; do
+                if git show FETCH_HEAD:site-data.tar.gz | tar -tzf - "$entry" >/dev/null 2>&1; then
+                  git show FETCH_HEAD:site-data.tar.gz | tar -xzf - -C site/data "$entry"
+                  echo "Restored cached mentions.json for incremental fallback"
+                  break
+                fi
+              done
+            fi
+            echo "run_fetch=true" >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/setup-python@v7
+        if: steps.mode.outputs.run_fetch == 'true'
         with:
           python-version: "3.12"
 
       - name: Fetch repos and star history
+        if: steps.mode.outputs.run_fetch == 'true'
         run: python scripts/fetch.py
         env:
           # 自带 GITHUB_TOKEN 限 1000 次/小时；配了 GH_PAT 则是 5000 次/小时，首次全量补数据会快很多
           GITHUB_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
 
       - name: Fetch Hacker News discussions
+        if: steps.mode.outputs.run_fetch == 'true'
         continue-on-error: true
+        timeout-minutes: 5
         run: python scripts/mentions.py
 
-      - name: Save state to data branch
+      - name: Save state and site data cache to data branch
+        if: steps.mode.outputs.run_fetch == 'true'
+        env:
+          GH_PUSH_TOKEN: ${{ github.token }}
         run: |
-          cd state
+          test -s state/repos.json && test -s site/data/index.json && test -s site/data/all.json
+          rm -rf /tmp/data-branch
+          mkdir -p /tmp/data-branch
+          cp state/repos.json /tmp/data-branch/repos.json
+          tar -czf /tmp/data-branch/site-data.tar.gz -C site/data .
+          cd /tmp/data-branch
           git init -q -b data
-          git add repos.json
+          git add repos.json site-data.tar.gz
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qm "state $(date -u +%F)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+          ASKPASS=$(mktemp)
+          chmod 700 "$ASKPASS"
+          cat <<'EOF' > "$ASKPASS"
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' "x-access-token" ;;
+            *) printf '%s\n' "$GH_PUSH_TOKEN" ;;
+          esac
+          EOF
+          trap 'rm -f "$ASKPASS"' EXIT
+          GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$ASKPASS" \
+            git push -qf "https://github.com/${{ github.repository }}.git" data
 
       - uses: actions/upload-pages-artifact@v5
         with:

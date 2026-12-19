@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>try{var s=localStorage.getItem("color-scheme");if(s==="light"||s==="dark")document.querySelector('meta[name="color-scheme"]').content=s;}catch(e){}</script>
+<title>404 · 页面不存在 · 星势</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #f2eee3; --ink: #191b16; --muted: #6d6f64; --line: #ddd7c7; --up: #d02f1c;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --serif: "Songti SC", "STSong", "Noto Serif SC", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+      --bg: #0e110d; --ink: #ebe6d6; --muted: #8c907f; --line: #232921; --up: #ff5a46;
+    }
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    --bg: #0e110d; --ink: #ebe6d6; --muted: #8c907f; --line: #232921; --up: #ff5a46;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans);
+  }
+  main {
+    max-width: 480px; width: 100%; border-top: 3px double var(--ink); border-bottom: 1px solid var(--line);
+    padding: 28px 0;
+  }
+  .code { font-family: var(--mono); font-size: 13px; letter-spacing: .16em; color: var(--up); margin: 0 0 8px; }
+  h1 { font-family: var(--serif); font-size: 36px; line-height: 1.15; margin: 0 0 12px; }
+  p { color: var(--muted); margin: 0 0 22px; }
+  a {
+    display: inline-block; padding: 8px 18px; border: 1px solid var(--ink);
+    color: var(--ink); text-decoration: none; font-size: 13px; letter-spacing: .08em;
+  }
+  a:hover { background: var(--ink); color: var(--bg); }
+</style>
+</head>
+<body>
+<main>
+  <p class="code">ERROR 404</p>
+  <h1>页面不存在</h1>
+  <p>你访问的地址在「星势 · GitHub 领域趋势榜」中未找到，可能已移动或输入有误。</p>
+  <a href="/">返回趋势榜首页</a>
+</main>
+</body>
+</html>

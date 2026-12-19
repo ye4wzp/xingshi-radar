@@ -16,7 +16,8 @@ description: 查「星势」GitHub 领域趋势榜：覆盖 25 个细分领域�
 ```bash
 python3 <repo-dir>/scripts/radar.py domains
 python3 <repo-dir>/scripts/radar.py top <领域id|all> --window 7|30|90 --sort gain|rate|accel|stars \
-  [--min-stars N] [--max-stars N] [--language Python] [--query 关键词] [--hide collection,inactive,anomaly] [--limit 20] [--json]
+  [--min-stars N] [--max-stars N] [--language Python] [--query 关键词] [--hide collection,inactive,anomaly] \
+  [--only-hn] [--max-age-days 180] [--active-within-days 60] [--limit 20] [--json]
 python3 <repo-dir>/scripts/radar.py repo owner/name
 python3 <repo-dir>/scripts/radar.py compare owner/a owner/b [--window 30]
 ```

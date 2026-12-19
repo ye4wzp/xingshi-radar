@@ -1,13 +1,29 @@
 #!/bin/zsh
 # 每日增量更新，由 launchd 调用（配置见 launchd/com.github-trend-radar.daily.plist）。
 # 成功不打扰；失败时弹 macOS 通知，日志在 logs/ 下保留 30 天。
-set -u
+set -uo pipefail
 cd "${0:A:h}/.."
 export PATH="/opt/homebrew/opt/python@3.12/libexec/bin:/opt/homebrew/bin:/usr/bin:/bin"
 mkdir -p logs
 log="logs/fetch-$(date +%F).log"
 
-notify() { osascript -e "display notification \"$1\" with title \"星势趋势榜\""; }
+# 防止定时任务与手动执行并发覆写 state/repos.json
+lock_dir="logs/.daily.lock"
+if ! mkdir "$lock_dir" 2>/dev/null; then
+  old_pid=$(cat "$lock_dir/pid" 2>/dev/null || true)
+  if [[ -n "$old_pid" ]] && kill -0 "$old_pid" 2>/dev/null; then
+    echo "$(date -Iseconds) skipped: another daily.sh (pid $old_pid) is running" >>"$log"
+    exit 0
+  fi
+  rm -rf "$lock_dir"
+  mkdir "$lock_dir"
+fi
+echo $$ >"$lock_dir/pid"
+trap 'rm -rf "$lock_dir"' EXIT
+
+notify() {
+  osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title "星势趋势榜"' -e 'end run' -- "$1"
+}
 
 token=$(gh auth token 2>>"$log")
 if [[ -z "$token" ]]; then

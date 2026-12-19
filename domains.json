@@ -29,8 +29,9 @@
       "min_stars": 500,
       "radar": true,
       "queries": [
-        "created:{date-90}..{date-46}",
-        "created:>={date-45}"
+        "created:{date-90}..{date-61}",
+        "created:{date-60}..{date-31}",
+        "created:>={date-30}"
       ],
       "exclude": []
     },
@@ -45,7 +46,9 @@
         "topic:ai-agents",
         "topic:llm-agent",
         "topic:autonomous-agents",
-        "topic:multi-agent"
+        "topic:multi-agent",
+        "topic:computer-use",
+        "topic:context-engineering"
       ],
       "keywords": [
         "ai agent",
@@ -53,6 +56,8 @@
         "agentic",
         "autonomous agent",
         "multi-agent",
+        "computer use",
+        "context engineering",
         "智能体"
       ],
       "exclude": []
@@ -62,13 +67,15 @@
       "group": "AI 应用",
       "name": "AI 编程",
       "description": "编程助手、代码生成、Claude Code 生态",
-      "min_stars": 2000,
+      "min_stars": 1500,
       "queries": [
         "topic:ai-coding",
+        "topic:coding-agent",
         "topic:coding-assistant",
         "topic:ai-coding-assistant",
         "topic:code-generation",
         "topic:claude-code",
+        "topic:agent-skills",
         "topic:vibe-coding"
       ],
       "keywords": [
@@ -77,7 +84,9 @@
         "coding assistant",
         "code generation",
         "codex",
-        "cursor",
+        "cursor ide",
+        "cursor rules",
+        "agent skills",
         "vibe coding",
         "ai coding",
         "编程助手"
@@ -401,7 +410,11 @@
         "trading",
         "backtest",
         "backtesting",
-        "stock",
+        "stock market",
+        "stock trading",
+        "stock analysis",
+        "stock price",
+        "stock data",
         "stocks",
         "portfolio",
         "hedge fund",
@@ -549,7 +562,13 @@
       "keywords": [
         "database",
         "vector database",
-        "sql",
+        "sql database",
+        "sql engine",
+        "sqlite",
+        "postgresql",
+        "postgres",
+        "clickhouse",
+        "duckdb",
         "olap",
         "time-series",
         "数据库"
@@ -574,9 +593,18 @@
         "k8s",
         "docker",
         "devops",
-        "observability",
-        "monitoring",
+        "opentelemetry",
+        "prometheus",
+        "grafana",
+        "observability platform",
+        "system monitoring",
+        "infrastructure monitoring",
+        "云原生",
         "运维"
+      ],
+      "exclude_keywords": [
+        "零运维",
+        "免运维"
       ],
       "exclude": []
     },

@@ -7,7 +7,9 @@
 运行：uv run --script mcp-server/server.py
 数据源：默认本项目 site/data/；设置 RADAR_DATA 可指向别的目录或部署后的 URL。
 """
+import json
 import sys
+import urllib.error
 from pathlib import Path
 from typing import Annotated, Literal, TypedDict
 
@@ -33,17 +35,24 @@ mcp = MCPServer(
         "growth_rate = gain / stars at window start; acceleration = stars this period vs the previous period of the "
         "same length (smoothed; >=2 with real volume means `accelerating`); rank_change = places moved vs one day "
         "earlier.\n"
-        "Flags: anomaly = suspicious growth (one day >60% of 30-day gain, launch spikes in the first 14 days excluded; or forks <1% of stars), likely star "
-        "farming — mention it when recommending. collection = awesome lists / tutorials / books (hidden by default). "
-        "inactive = no push in 180 days.\n"
-        "To find projects that are taking off early: sort='accel', window=7, hide=['collection','anomaly'].\n"
+        "Flags: anomaly = suspicious growth (one day >60% of 30-day gain, launch spikes in the first 14 days excluded; "
+        "forks <1% of stars with >=500 90-day gain; 90-day gain exceeding current stars by >15%; or owner with >=3 "
+        "anomalous repos), likely star farming — mention it when recommending. collection = awesome lists / tutorials "
+        "/ books (hidden by default). inactive = no push in 180 days.\n"
+        "To find projects that are taking off early: sort='accel', window=7, hide=['collection','anomaly'], "
+        "optionally with max_stars=5000, max_age_days=180, or only_hn=True.\n"
         "Why is it growing: get_repo returns `peak` (biggest day in 90 days) with Hacker News stories (>=20 points) "
-        "posted from one day before to two days after it, plus all HN stories linking to the repo in 90 days. Only stories whose link "
-        "points at the repo are found, so no match does not rule out X/Reddit/blog coverage. compare_repos puts 2-6 "
-        "repos side by side."
+        "posted from one day before to two days after it, plus all HN stories linking to the repo in 90 days. Only "
+        "stories whose link points at the repo are found, so no match does not rule out X/Reddit/blog coverage. "
+        "compare_repos puts 2-6 repos side by side."
     ),
 )
-READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+READ_ONLY = ToolAnnotations(
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=radar.DATA.startswith(("http://", "https://")),
+)
 
 
 class Domain(TypedDict):
@@ -161,11 +170,29 @@ class CompareResult(TypedDict):
     missing: list[str]
 
 
+def _run_radar(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except ValueError as e:
+        raise ToolError(str(e)) from e
+    except FileNotFoundError as e:
+        raise ToolError(
+            f"Radar data not found at {radar.DATA!r} ({e.filename}). "
+            "Run scripts/fetch.py locally or set RADAR_DATA to the deployed Pages /data URL."
+        ) from e
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ToolError(f"Failed to load radar data from {radar.DATA!r}: {e}") from e
+    except json.JSONDecodeError as e:
+        raise ToolError(f"Radar data JSON is corrupted: {e}") from e
+
+
 @mcp.tool(title="List domains", annotations=READ_ONLY)
 def list_domains() -> DomainList:
     """List all domains (id, group, Chinese name, description, star threshold, repo count)."""
-    idx = radar.index()
-    return {"data_as_of": idx["last_day"], "total_repos": idx["repos"], "domains": radar.domains()}
+    def _do():
+        idx = radar.index()
+        return {"data_as_of": idx["last_day"], "total_repos": idx["repos"], "domains": radar.domains()}
+    return _run_radar(_do)
 
 
 @mcp.tool(title="Top repositories", annotations=READ_ONLY)
@@ -179,14 +206,28 @@ def top_repos(
     max_stars: Annotated[int | None, Field(ge=0, description="Only repos with at most this many total stars.")] = None,
     language: Annotated[str | None, Field(description="Primary language, e.g. 'Python' (case-insensitive).")] = None,
     query: Annotated[str | None, Field(description="Substring match on name, description or topics.")] = None,
-    hide: Annotated[list[Flag], Field(description="Flags to exclude. Default hides collections only.")] = ["collection"],
+    hide: Annotated[tuple[Flag, ...], Field(description="Flags to exclude. Default hides collections only.")] = ("collection",),
+    only_hn: Annotated[bool, Field(description="Only include repos with >=30-point Hacker News discussion in the window.")] = False,
+    max_age_days: Annotated[int | None, Field(ge=0, description="Only repos created within the last N days relative to data_as_of.")] = None,
+    active_within_days: Annotated[int | None, Field(ge=0, description="Only repos pushed within the last N days relative to data_as_of.")] = None,
     limit: Annotated[int, Field(ge=1, le=100, description="Maximum repos to return.")] = 20,
 ) -> TopResult:
     """Ranked repositories for a domain, with the same filters and metrics as the web page."""
-    try:
-        return radar.top(domain, window, sort, min_stars, max_stars, language, query, hide, limit)
-    except ValueError as e:
-        raise ToolError(str(e)) from e
+    return _run_radar(
+        radar.top,
+        domain,
+        window,
+        sort,
+        min_stars,
+        max_stars,
+        language,
+        query,
+        hide,
+        limit,
+        only_hn=only_hn,
+        max_age_days=max_age_days,
+        active_within_days=active_within_days,
+    )
 
 
 @mcp.tool(title="Repository detail", annotations=READ_ONLY)
@@ -195,7 +236,7 @@ def get_repo(
 ) -> RepoDetail:
     """One repository: stats, flags with reasons, domains, star peak with nearby Hacker News stories (why it grew),
     all HN stories in 90 days, and daily star gains for 90 days (oldest first)."""
-    res = radar.repo(name)
+    res = _run_radar(radar.repo, name)
     if res is None:
         raise ToolError(f"{name} is not tracked by the radar; try top_repos with query= to search")
     return res
@@ -207,7 +248,7 @@ def compare_repos(
     window: Annotated[Literal[7, 30, 90], Field(description="Window for growth_rate, acceleration and hn_top_points.")] = 30,
 ) -> CompareResult:
     """Side-by-side stats, peaks and 90-day daily star gains for several repositories. Unknown names go to `missing`."""
-    return radar.compare(names, window)
+    return _run_radar(radar.compare, names, window)
 
 
 if __name__ == "__main__":
