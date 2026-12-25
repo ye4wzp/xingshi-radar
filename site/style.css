@@ -154,6 +154,7 @@ code { font-family: var(--mono); font-size: .9em; }
   white-space: nowrap;
   mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
 }
+.ticker[hidden] { display: none; }
 .ticker-track {
   display: inline-flex; gap: 40px;
   padding: 9px 0;

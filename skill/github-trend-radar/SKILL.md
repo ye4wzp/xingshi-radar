@@ -11,7 +11,7 @@ description: 查「星势」GitHub 领域趋势榜：覆盖 25 个细分领域�
 
 **已配置 `github-trend-radar` MCP 工具时优先使用 MCP**：`list_domains` → `top_repos` → `get_repo`，多项目对比用 `compare_repos`。
 
-没有 MCP 时直接调用命令行脚本（规则和输出与 MCP、网页完全一致；可通过环境变量 `RADAR_DATA=https://<pages-url>/data` 读取远程线上数据）：
+没有 MCP 时直接调用命令行脚本（规则和输出与 MCP、网页完全一致；可通过环境变量 `RADAR_DATA=https://radar.miaowu.app/data` 读取远程线上数据）：
 
 ```bash
 python3 <repo-dir>/scripts/radar.py domains
@@ -44,7 +44,7 @@ python3 <repo-dir>/scripts/radar.py compare owner/a owner/b [--window 30]
 
 ## 数据过期了怎么办
 
-先看 `data_as_of`。如果比昨天早，告诉用户数据是哪天的，并询问要不要刷新。刷新是增量的，大约 35 分钟，适合放到后台跑：
+先看 `data_as_of`。如果比昨天早，告诉用户数据是哪天的，并询问要不要刷新。刷新是增量的，大约 15 分钟，适合放到后台跑：
 
 ```bash
 GITHUB_TOKEN=$(gh auth token) python3 <repo-dir>/scripts/fetch.py

@@ -1,4 +1,6 @@
 """星势趋势榜自动化测试：覆盖配置校验、数据管线逻辑、反刷星规则、HN 反向匹配、缓存刷新及 Python/JS 指标一致性。"""
+import gzip
+import io
 import json
 import os
 import shutil
@@ -7,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
@@ -157,6 +160,127 @@ class TestFetchPipeline(unittest.TestCase):
             got = fetch.search("topic:mcp", 1000)
             self.assertEqual(len(got), 1001)
             self.assertEqual(m.call_count, 2)
+
+        # total_count > 1000 但返回 996 条时也必须触发拆分（避免静默截断）
+        short_batch = [{"full_name": f"o/s{i}", "stargazers_count": 2000 - i} for i in range(996)]
+        tail_batch = [{"full_name": "o/s995", "stargazers_count": 1005}, {"full_name": "o/s996", "stargazers_count": 1000}]
+        with mock.patch.object(fetch, "_search_once", side_effect=[(short_batch, 1050), (tail_batch, 2)]) as m2:
+            got2 = fetch.search("topic:ai-agents", 1000)
+            self.assertEqual(len(got2), 997)
+            self.assertEqual(m2.call_count, 2)
+
+    def test_get_redirects_202_and_history_type_guards(self):
+        # 1. 同主机 301 重定向正常跟随
+        with mock.patch.object(
+            fetch,
+            "_request_raw",
+            side_effect=[
+                (301, {"Location": "https://api.github.com/repositories/42"}, b""),
+                (200, {}, b'{"id":42}'),
+            ],
+        ) as m_req:
+            self.assertEqual(fetch.get("/repos/old/name"), {"id": 42})
+            self.assertEqual(m_req.call_args_list[1].args[0], "/repositories/42")
+
+        # 2. 跨主机 301 拒绝跟随（防止泄露 Bearer Token）
+        with mock.patch.object(
+            fetch,
+            "_request_raw",
+            return_value=(301, {"Location": "https://evil.example.com/steal"}, b""),
+        ):
+            with self.assertRaises(RuntimeError):
+                fetch.get("/repos/old/name")
+
+        # 3. 202 Accepted 退避重试，成功后返回数据；持续 202 耗尽后 fail-closed 返回 None
+        with (
+            mock.patch.object(fetch, "_request_raw", side_effect=[(202, {}, b"{}"), (200, {}, b"[]")]),
+            mock.patch.object(fetch.time, "sleep"),
+        ):
+            self.assertEqual(fetch.get("/repos/a/b/stargazers/history"), [])
+
+        with (
+            mock.patch.object(fetch, "_request_raw", return_value=(202, {}, b'{"message":"Accepted"}')),
+            mock.patch.object(fetch.time, "sleep"),
+        ):
+            self.assertIsNone(fetch.daily_stars("a/b", 20810))
+
+        # 4. 非法 history 结构（dict / 非法元素）全部 fail-closed 返回 None，不得清零或抛 TypeError
+        for bad_payload in ({}, {"message": "Accepted"}, [{"week": "bad", "days": []}], [{"week": 86400, "days": [True]}]):
+            with mock.patch.object(fetch, "get", return_value=bad_payload):
+                self.assertIsNone(fetch.daily_stars("a/b", 20810))
+
+    def test_elapsed_time_roll_and_gap0_multi_run_normalization(self):
+        # 36.5 小时增星 365 -> 归一化到 24h 应为 240（消除 +49.5% 估偏）
+        prev = {"stars": 1000, "daily": [10] * 90}
+        rolled = fetch.roll(prev, gap=1, stars_now=1365, elapsed_secs=36.5 * 3600)
+        self.assertEqual(rolled[-1], 240)
+
+        # 兼容无 elapsed_secs 的旧状态
+        self.assertEqual(fetch.roll(prev, gap=1, stars_now=1100)[-1], 100)
+
+        # 端到端模拟：同日 02:00Z + 14:00Z (gap=0) + 次日 14:00Z (gap=1, 实际间隔 36h) + pushed_at=None
+        tmp = Path(tempfile.mkdtemp(prefix="fetch-gap0-test-"))
+        try:
+            out_dir = tmp / "site" / "data"
+            state_path = tmp / "state" / "repos.json"
+            (tmp / "domains.json").write_text(json.dumps({
+                "domains": [
+                    {
+                        "id": "demo", "group": "AI", "name": "Demo", "description": "desc",
+                        "min_stars": 100, "queries": ["topic:demo"],
+                    }
+                ]
+            }), encoding="utf-8")
+
+            t1 = datetime(2026, 12, 19, 2, 0, 0, tzinfo=timezone.utc).timestamp()
+            t2 = datetime(2026, 12, 19, 14, 0, 0, tzinfo=timezone.utc).timestamp()
+            t3 = datetime(2026, 12, 20, 14, 0, 0, tzinfo=timezone.utc).timestamp()
+            day1 = int(t1 // fetch.DAY) - 1
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            state_path.write_text(json.dumps({
+                "day": day1,
+                "ts": int(t1),
+                "repos": {"acme/demo": {"stars": 1000, "daily": [10] * 90, "chk": day1}},
+            }), encoding="utf-8")
+
+            def make_item(stars):
+                return [{
+                    "full_name": "acme/demo", "description": "d", "language": "Python",
+                    "stargazers_count": stars, "forks_count": 50,
+                    "created_at": "2026-01-01T00:00:00Z", "pushed_at": None, "topics": [],
+                }]
+
+            # Run 2 (gap=0): 不校准，保留原始 02:00Z 的 base=1000 与 ts=t1
+            with (
+                mock.patch.object(fetch, "ROOT", tmp),
+                mock.patch.object(fetch, "OUT", out_dir),
+                mock.patch.object(fetch, "STATE", state_path),
+                mock.patch.object(fetch, "time") as m_time,
+                mock.patch.object(fetch, "search", return_value=make_item(1120)),
+            ):
+                m_time.time.return_value = t2
+                fetch.main()
+            st2 = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st2["repos"]["acme/demo"]["stars"], 1000)
+            self.assertEqual(st2["repos"]["acme/demo"]["ts"], int(t1))
+
+            # Run 3 (gap=1, t3-t1 = 36h, raw gain = 360 -> 归一化为 240，且 pushed_at=None 降级为 created_at)
+            with (
+                mock.patch.object(fetch, "ROOT", tmp),
+                mock.patch.object(fetch, "OUT", out_dir),
+                mock.patch.object(fetch, "STATE", state_path),
+                mock.patch.object(fetch, "time") as m_time,
+                mock.patch.object(fetch, "search", return_value=make_item(1360)),
+            ):
+                m_time.time.return_value = t3
+                fetch.main()
+            st3 = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(st3["repos"]["acme/demo"]["daily"][-1], 240)
+            self.assertNotIn("ts", st3["repos"]["acme/demo"])
+            all_out = json.loads((out_dir / "all.json").read_text(encoding="utf-8"))["repos"]
+            self.assertEqual(all_out[0]["pushed"], "2026-01-01")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_fetch_main_write_order_and_fail_closed_preservation(self):
         tmp = Path(tempfile.mkdtemp(prefix="fetch-main-test-"))
@@ -322,6 +446,17 @@ class TestMentions(unittest.TestCase):
                 mentions.main()
             rebuilt = json.loads(prev_path.read_text(encoding="utf-8"))
             self.assertEqual(rebuilt["repos"]["acme/alpha"][0]["title"], "fresh")
+
+            # 4. 冷启动（无旧文件）且全部分片失败时必须非零退出，不得写出空文件
+            prev_path.unlink()
+            with (
+                mock.patch.object(mentions, "DATA", tmp),
+                mock.patch.object(mentions, "fetch_window", return_value=([], 1)),
+            ):
+                with self.assertRaises(SystemExit) as ctx:
+                    mentions.main()
+            self.assertEqual(ctx.exception.code, 1)
+            self.assertFalse(prev_path.exists())
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -406,6 +541,97 @@ class TestRadarAndJsParity(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             radar.compare(["acme/alpha"], window=14)
+
+    def test_radar_edge_cases_gzip_and_version_invalidation(self):
+        # 1. 负 limit / 负 top_n 报错；candidates min_gain_7d=0 不崩
+        with self.assertRaises(ValueError):
+            radar.top("all", limit=-1)
+        with self.assertRaises(ValueError):
+            radar.candidates("ai-agent", top_n=-1)
+        with self.assertRaises(ValueError):
+            radar.candidates("ai-agent", min_gain_7d=-1)
+
+        # 加入 0 增星仓库验证 _peak() 与 min_gain_7d=0
+        all_path = self.tmp / "all.json"
+        ai_path = self.tmp / "ai-agent.json"
+        zero_repo = {
+            "name": "acme/zero", "description": "Zero gain", "language": "Rust",
+            "stars": 500, "forks": 50, "created": "2025-01-01", "pushed": "2026-10-25",
+            "topics": ["ai-agent"], "daily": [0] * 90,
+            "flags": [], "flag_notes": [], "domains": ["ai-agent"],
+        }
+        for p in (all_path, ai_path):
+            d = json.loads(p.read_text(encoding="utf-8"))
+            d["repos"].append(zero_repo)
+            p.write_text(json.dumps(d), encoding="utf-8")
+        radar.clear_cache()
+
+        z_detail = radar.repo("acme/zero")
+        self.assertEqual(z_detail["peak"], {"date": None, "gain": 0, "hn_nearby": []})
+        cand0 = radar.candidates("ai-agent", min_gain_7d=0)
+        self.assertIn("acme/zero", [c["repo"]["name"] for c in cand0["candidates"]])
+
+        # 2. compare 大小写去重
+        cmp_res = radar.compare(["acme/alpha", "ACME/ALPHA", "missing/x", "MISSING/X"])
+        self.assertEqual([r["name"] for r in cmp_res["repos"]], ["acme/alpha"])
+        self.assertEqual(cmp_res["missing"], ["missing/x"])
+
+        # 3. mentions.json 损坏或超时时安全降级，不拖垮主查询
+        (self.tmp / "mentions.json").write_text("{broken-json", encoding="utf-8")
+        radar.clear_cache()
+        self.assertEqual(radar.mentions()["repos"], {})
+        self.assertGreaterEqual(len(radar.top("ai-agent")["repos"]), 1)
+
+        # 4. fmt_pct 与网页口径一致
+        self.assertEqual(radar.fmt_pct(15.2, 100), "×16")
+        self.assertEqual(radar.fmt_pct(0.0, 0), "—")
+        self.assertEqual(radar.fmt_pct(0.256, 50), "+26%")
+
+        # 5. 远程 gzip 解压 + index 切换版本时联动失效旧缓存
+        class FakeResp(io.BytesIO):
+            def __init__(self, payload: bytes, headers: dict):
+                super().__init__(payload)
+                self.headers = headers
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        day1_idx = gzip.compress(json.dumps({"last_day": "2026-12-23", "updated": "t1", "repos": 1, "domains": []}).encode())
+        day2_idx = gzip.compress(json.dumps({"last_day": "2026-12-24", "updated": "t2", "repos": 1, "domains": []}).encode())
+        all_v1 = gzip.compress(json.dumps({"repos": [{"name": "a/v1"}]}).encode())
+        all_v2 = gzip.compress(json.dumps({"repos": [{"name": "a/v2"}]}).encode())
+        seq = [
+            FakeResp(day1_idx, {"Content-Encoding": "gzip", "ETag": '"1"'}),
+            FakeResp(all_v1, {"Content-Encoding": "gzip", "ETag": '"a1"'}),
+            FakeResp(day2_idx, {"Content-Encoding": "gzip", "ETag": '"2"'}),
+            FakeResp(all_v2, {"Content-Encoding": "gzip", "ETag": '"a2"'}),
+        ]
+        orig_data, orig_ttl = radar.DATA, radar.CACHE_TTL
+        try:
+            radar.DATA = "https://example.test/data"
+            radar.CACHE_TTL = 100
+            radar.clear_cache()
+            now_box = [1000.0]
+            with (
+                mock.patch.object(radar.urllib.request, "urlopen", side_effect=seq) as m_open,
+                mock.patch.object(radar.time, "monotonic", side_effect=lambda: now_box[0]),
+            ):
+                self.assertEqual(radar.index()["last_day"], "2026-12-23")
+                self.assertEqual(radar._load("all")["repos"][0]["name"], "a/v1")
+                # 确认发送了 Accept-Encoding: gzip
+                self.assertEqual(m_open.call_args_list[0].args[0].get_header("Accept-encoding"), "gzip")
+                # 仅过期 index，但模拟 all 尚未过期，index 换日后仍应联动失效 all
+                radar._CACHE[(radar.DATA, "all")]["ts"] = 1090.0
+                now_box[0] = 1105.0
+                self.assertEqual(radar.index()["last_day"], "2026-12-24")
+                self.assertEqual(radar._load("all")["repos"][0]["name"], "a/v2")
+        finally:
+            radar.DATA = orig_data
+            radar.CACHE_TTL = orig_ttl
+            radar.clear_cache()
 
     def test_hidden_counts_use_single_primary_flag(self):
         all_path = self.tmp / "all.json"
@@ -501,8 +727,21 @@ assert.throws(() => app.mergeFavImport(cur, {{ foo: "bar" }}));
 const mEmpty = app.metrics({{ stars: 100, daily: [] }}, 30, 0);
 assert.strictEqual(Number.isNaN(mEmpty.rate), false);
 assert.strictEqual(Number.isNaN(mEmpty.accel), false);
+
+// URL hash 规范化：重复 flags 去重、倒置 min/max 交换、#c= 大小写去重与上限截断
+const hs = app.parseHashState("#d=mcp&w=7&s=accel&f=ccii&min=50000&max=5000&c=owner/repo,OWNER/REPO,invalid,a/b,c/d,e/f,g/h");
+assert.strictEqual(hs.d, "mcp");
+assert.strictEqual(hs.w, 7);
+assert.strictEqual(hs.s, "accel");
+assert.strictEqual(hs.f, "ci");
+assert.strictEqual(hs.min, 5000);
+assert.strictEqual(hs.max, 50000);
+assert.deepStrictEqual(hs.c, ["owner/repo", "a/b", "c/d", "e/f"]);
 """
         subprocess.run([node, "-e", script], check=True)
+        html404 = (ROOT / "site" / "404.html").read_text(encoding="utf-8")
+        self.assertIn("/xingshi-radar/", html404)
+        self.assertIn('href="./"', html404)
 
     def test_update_workflow_fail_closed_guards(self):
         wf = (ROOT / ".github" / "workflows" / "update.yml").read_text(encoding="utf-8")

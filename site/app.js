@@ -8,6 +8,7 @@ const MAX_CMP = 4;
 const HN_TRIGGER = 20; // 峰值前后的 HN 帖子至少这么多分，才当作引爆点
 const HN_BADGE = 30;   // 窗口期内达到该分数显示 HN 标记及命中「仅 HN」筛选
 const NEW_DAYS = 180;
+const DEFAULT_DOMAIN = "gh-trending";
 const STALE_WARN_DAYS = 3;
 const REPO_NAME_RE = /^[\w.-]+\/[\w.-]+$/;
 const DOMAIN_ID_RE = /^[a-z0-9-]+$/i;
@@ -38,6 +39,7 @@ let trayTimer = null;
 let favFeedbackTimer = null;
 let toastTimer = null;
 let rangeRaf = 0;
+let activeDetailName = null;
 
 // —— 工具 ——
 function fmt(n) {
@@ -207,18 +209,33 @@ function toggleTheme() {
 }
 
 // —— URL 状态 ——
-function readHash() {
-  const p = new URLSearchParams(location.hash.slice(1));
+function parseHashState(hashStr) {
+  const p = new URLSearchParams((hashStr || "").replace(/^#/, ""));
   const rawD = p.get("d") || "";
-  state.d = DOMAIN_ID_RE.test(rawD) ? rawD : "";
-  state.w = [7, 30, 90].includes(+p.get("w")) ? +p.get("w") : 30;
-  state.s = (p.get("s") in KEYS) ? p.get("s") : "gain";
-  state.f = p.has("f") ? [...p.get("f")].filter((c) => "cianh".includes(c)).join("") : "c";
-  state.min = parseNum(p.get("min"));
-  state.max = parseNum(p.get("max"));
-  state.l = p.get("l") || "";
-  state.q = p.get("q") || "";
-  state.c = (p.get("c") || "").split(",").filter(Boolean).slice(0, MAX_CMP);
+  const d = DOMAIN_ID_RE.test(rawD) ? rawD : "";
+  const w = [7, 30, 90].includes(+p.get("w")) ? +p.get("w") : 30;
+  const s = (p.get("s") in KEYS) ? p.get("s") : "gain";
+  const f = p.has("f") ? [...new Set([...p.get("f")].filter((c) => "cianh".includes(c)))].join("") : "c";
+  let min = parseNum(p.get("min"));
+  let max = parseNum(p.get("max"));
+  if (min != null && max != null && min > max) [min, max] = [max, min];
+  const l = p.get("l") || "";
+  const q = p.get("q") || "";
+  const seenC = new Set();
+  const c = [];
+  for (const raw of (p.get("c") || "").split(",")) {
+    const item = raw.trim();
+    if (!item || !REPO_NAME_RE.test(item)) continue;
+    const low = item.toLowerCase();
+    if (seenC.has(low)) continue;
+    seenC.add(low);
+    c.push(item);
+    if (c.length >= MAX_CMP) break;
+  }
+  return { d, w, s, f, min, max, l, q, c };
+}
+function readHash() {
+  Object.assign(state, parseHashState(location.hash));
 }
 function buildHash() {
   const p = new URLSearchParams();
@@ -293,8 +310,10 @@ function hnTop(r, w) {
 // 90 天里增星最多的一天，以及前 1 天到后 2 天内的 HN 帖子：near 是够分量的（可能就是引爆点），weak 是分数太低的
 function peakOf(r) {
   const n = r.daily.length;
-  if (!n) return { k: -1, date: index.last_day, gain: 0, near: [], weak: [] };
-  const k = r.daily.indexOf(Math.max(...r.daily));
+  if (!n) return { k: -1, date: null, gain: 0, near: [], weak: [] };
+  const max = Math.max(...r.daily);
+  if (max <= 0) return { k: -1, date: null, gain: 0, near: [], weak: [] };
+  const k = r.daily.indexOf(max);
   const lo = isoDaysAgo(n - k), hi = isoDaysAgo(n - 3 - k);
   const around = (mentions.repos[r.name] || []).filter((s) => s.date >= lo && s.date <= hi);
   return { k, date: isoDaysAgo(n - 1 - k), gain: r.daily[k], near: around.filter((s) => s.points >= HN_TRIGGER), weak: around.filter((s) => s.points < HN_TRIGGER) };
@@ -335,14 +354,18 @@ function badges(r, { notes = false, newCutIso = isoDaysAgo(NEW_DAYS) } = {}) {
   return out.join("");
 }
 
+function hasCmp(name) {
+  const low = name.toLowerCase();
+  return state.c.some((n) => n.toLowerCase() === low);
+}
 function cmpBtn(name, text = false) {
-  const on = state.c.includes(name);
+  const on = hasCmp(name);
   const label = text ? (on ? "移出对比" : "加入对比") : (on ? "⊖" : "⊕");
   return `<button type="button" class="cmp${text ? " cmp-text" : ""}" data-cmp="${esc(name)}" aria-pressed="${on}" title="${on ? "移出对比" : `加入对比（最多 ${MAX_CMP} 个）`}">${label}</button>`;
 }
 
 function syncCmpBtn(b, name) {
-  const on = state.c.includes(name);
+  const on = hasCmp(name);
   const text = b.classList.contains("cmp-text");
   b.setAttribute("aria-pressed", String(on));
   b.title = on ? "移出对比" : `加入对比（最多 ${MAX_CMP} 个）`;
@@ -396,11 +419,18 @@ function renderRows() {
   const { list, hidden, prevRank, newCutIso } = filtered();
   const total = list.reduce((a, r) => a + r.gain, 0);
   const hid = [["c", "合集"], ["i", "不活跃"], ["a", "异常"]].filter(([k]) => hidden[k]).map(([k, t]) => `${t} ${hidden[k]}`);
+  const missingFavs = domain.id === "fav" && byName.size ? [...favs].filter((n) => !byName.has(n)) : [];
   $("summary").innerHTML = `<b class="sum-domain">${esc(domain.name)}</b> ${esc(domain.description)}` +
     (list.length ? ` · 共 <b>${list.length}</b> 个仓库 · 近 ${state.w} 天合计增星 <b>${fmt(total)}</b>` : "") +
-    (hid.length ? ` · <span class="sum-hidden">已隐藏 ${hid.join(" · ")}</span>` : "");
+    (hid.length ? ` · <span class="sum-hidden">已隐藏 ${hid.join(" · ")}</span>` : "") +
+    (missingFavs.length ? ` · <span class="sum-hidden">另有 ${missingFavs.length} 个已不在当前榜单</span>` : "");
   $("h-gain").textContent = `${state.w}天增星`;
   $("fav-tools").hidden = domain.id !== "fav";
+  const pruneBtn = $("fav-prune");
+  if (pruneBtn) {
+    pruneBtn.hidden = !missingFavs.length;
+    if (missingFavs.length) pruneBtn.textContent = `清理已下榜 (${missingFavs.length})`;
+  }
 
   const html = list.slice(0, shown).map((r, i) => {
     const [owner, name] = r.name.split("/");
@@ -430,9 +460,15 @@ function renderRows() {
       <span class="spark-cell" role="cell">${spark(r.daily, state.w)}</span>
     </div>`;
   }).join("");
-  const empty = domain.id === "fav" && !favs.size
-    ? "还没有关注的仓库。点每行排名旁边的 ☆ 就能收藏，收藏只存在这个浏览器里，也可点击右上角导入备份。"
-    : "没有符合条件的仓库，放宽一下筛选试试。";
+  let empty;
+  if (domain.id === "fav" && !favs.size) {
+    empty = "还没有关注的仓库。点每行排名旁边的 ☆ 就能收藏，收藏只存在这个浏览器里，也可点击右上角导入备份。";
+  } else if (domain.id === "fav" && missingFavs.length === favs.size && missingFavs.length > 0) {
+    const sample = missingFavs.slice(0, 5).map(esc).join("、") + (missingFavs.length > 5 ? " 等" : "");
+    empty = `已关注的 ${favs.size} 个仓库目前均不在当前榜单中（可能已掉出收录门槛或已归档）：${sample}。可点击右上角「清理已下榜」移除。`;
+  } else {
+    empty = "没有符合条件的仓库，放宽一下筛选试试。";
+  }
   $("rows").innerHTML = html || `<p class="empty">${empty}</p>`;
   $("more").hidden = list.length <= shown;
   $("more").textContent = `显示更多（还有 ${list.length - shown} 个）`;
@@ -441,6 +477,13 @@ function renderRows() {
 
 function renderTicker() {
   const top = repos.filter((r) => r.gain > 0 && visible(r)).sort((a, b) => b.gain - a.gain).slice(0, 16);
+  const wrap = $("ticker")?.parentElement;
+  if (!top.length) {
+    $("ticker").innerHTML = "";
+    if (wrap) wrap.hidden = true;
+    return;
+  }
+  if (wrap) wrap.hidden = false;
   const items = top.map((r) => `<span class="ticker-item"><b>${esc(r.name)}</b><span class="up">▲ +${fmt(r.gain)} ${fmtPct(r.rate)}</span></span>`).join("");
   $("ticker").innerHTML = items + items;
 }
@@ -628,7 +671,7 @@ function whyHtml(r) {
   const p = peakOf(r);
   const ms = mentions.repos[r.name] || [];
   const top = [...p.near].sort((a, b) => b.points - a.points)[0];
-  const head = `峰值在 <b>${mdOf(p.date)}</b>，单日 +${p.gain.toLocaleString()}。`;
+  const head = p.gain > 0 && p.date ? `峰值在 <b>${mdOf(p.date)}</b>，单日 +${p.gain.toLocaleString()}。` : "";
   let line;
   const topUrl = top ? safeHttps(top.hn) : null;
   const topTitle = top ? (topUrl ? `<a href="${esc(topUrl)}" target="_blank" rel="noopener noreferrer">「${esc(top.title)}」</a>` : `「${esc(top.title)}」`) : "";
@@ -646,9 +689,10 @@ function whyHtml(r) {
   return `<section class="dt-why"><h3>为什么在涨</h3><p>${line}</p>${list ? `<ul class="hn-list">${list}</ul><p class="hn-note">只收录链接直接指向这个仓库的 HN 帖子（近 90 天）。</p>` : ""}</section>`;
 }
 
-function openDetail(name) {
+function openDetail(name, { reopen = true } = {}) {
   const r = byName.get(name);
   if (!r) return;
+  activeDetailName = r.name;
   const [owner, repo] = r.name.split("/");
   const g = (w) => sum(r.daily, r.daily.length - w, r.daily.length);
   const stat = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
@@ -689,7 +733,7 @@ function openDetail(name) {
       },
     });
   }
-  $("detail").showModal();
+  if (reopen && !$("detail").open) $("detail").showModal();
 }
 
 // —— 多仓库对比 ——
@@ -707,7 +751,8 @@ function renderTray() {
 }
 
 function toggleCmp(name) {
-  if (state.c.includes(name)) state.c = state.c.filter((n) => n !== name);
+  const low = name.toLowerCase();
+  if (hasCmp(name)) state.c = state.c.filter((n) => n.toLowerCase() !== low);
   else if (state.c.length >= MAX_CMP) {
     $("tray-open").textContent = `最多 ${MAX_CMP} 个`;
     clearTimeout(trayTimer);
@@ -715,7 +760,9 @@ function toggleCmp(name) {
     return;
   } else state.c = [...state.c, name];
   writeHash();
-  for (const b of document.querySelectorAll(`.cmp[data-cmp="${CSS.escape(name)}"]`)) syncCmpBtn(b, name);
+  for (const b of document.querySelectorAll(".cmp[data-cmp]")) {
+    if (b.dataset.cmp.toLowerCase() === low) syncCmpBtn(b, b.dataset.cmp);
+  }
   renderTray();
 }
 
@@ -753,8 +800,8 @@ function renderCompare() {
     return `<tr>
       <th scope="row"><i style="background:var(--s${i + 1})"></i><a href="https://github.com/${esc(r.name)}" target="_blank" rel="noopener noreferrer">${esc(r.name)}</a></th>
       <td>${r.stars.toLocaleString()}</td><td>${g(7)}</td><td>${g(30)}</td><td>${g(90)}</td>
-      <td>${fmtPct(m.rate)}</td><td>×${m.accel.toFixed(1)}</td>
-      <td>${p.k >= 0 ? `${mdOf(p.date)} +${p.gain.toLocaleString()}${p.near.length ? " · HN" : ""}` : "—"}</td>
+      <td>${m.gain > 0 ? fmtPct(m.rate) : "—"}</td><td>×${m.accel.toFixed(1)}</td>
+      <td>${p.gain > 0 && p.date ? `${mdOf(p.date)} +${p.gain.toLocaleString()}${p.near.length ? " · HN" : ""}` : "—"}</td>
       <td>${hn ? (hnUrl ? `<a href="${esc(hnUrl)}" target="_blank" rel="noopener noreferrer">${hn.points}</a>` : `${hn.points}`) : "—"}</td>
       ${hasAnomaly ? `<td>${r.flags.includes("anomaly") ? `<span class="badge badge-warn" title="${esc(r.flag_notes.join("；"))}">⚠ 异常</span>` : ""}</td>` : ""}
     </tr>`;
@@ -794,10 +841,12 @@ function renderCompare() {
 }
 
 async function openCompare() {
-  let all = null;
-  if (!state.c.every((n) => byName.has(n))) {
+  const byLowCur = new Map();
+  for (const [k, v] of byName) byLowCur.set(k.toLowerCase(), v);
+  let byLowAll = null;
+  if (!state.c.every((n) => byLowCur.has(n.toLowerCase()))) {
     try {
-      all = new Map((await loadFile("all")).map((r) => [r.name, r]));
+      byLowAll = new Map((await loadFile("all")).map((r) => [r.name.toLowerCase(), r]));
     } catch (err) {
       const msg = `加载对比数据失败：${err.message}`;
       showToast(msg, true);
@@ -807,8 +856,12 @@ async function openCompare() {
   }
   cmpList = [];
   cmpMissing = [];
+  const seen = new Set();
   for (const n of state.c) {
-    const item = byName.get(n) || all?.get(n);
+    const low = n.toLowerCase();
+    if (seen.has(low)) continue;
+    seen.add(low);
+    const item = byLowCur.get(low) || byLowAll?.get(low);
     if (item) cmpList.push(item);
     else cmpMissing.push(n);
   }
@@ -843,7 +896,7 @@ async function importFavs(file) {
     favs = next;
     const saved = saveFavs();
     renderFavCount();
-    if (domain?.id === "fav") { syncScopeMeta(); renderRange(); }
+    if (domain?.id === "fav") { syncScopeMeta(); renderRange(); renderTicker(); }
     renderRows();
     if (!valid) showFavFeedback("未找到有效的仓库名（格式需为 owner/repo）", true);
     else if (!added) showFavFeedback("未新增（所选仓库均已在关注列表中）");
@@ -852,6 +905,24 @@ async function importFavs(file) {
   } catch (e) {
     showFavFeedback(`导入失败：${e.message}`, true);
   }
+}
+function pruneMissingFavs() {
+  if (favsCorrupt) {
+    showFavFeedback("本地关注数据已损坏，已暂停清理操作以免覆盖原记录。", true);
+    return;
+  }
+  if (!byName.size) {
+    showFavFeedback("当前榜单数据尚未加载完成，已中止清理。", true);
+    return;
+  }
+  const missing = [...favs].filter((n) => !byName.has(n));
+  if (!missing.length) return;
+  for (const n of missing) favs.delete(n);
+  const saved = saveFavs();
+  renderFavCount();
+  if (domain?.id === "fav") { syncScopeMeta(); renderRange(); renderTicker(); renderRows(); }
+  if (!saved.ok) showFavFeedback(`已从当前视图移除 ${missing.length} 个（浏览器存储受限，刷新后可能恢复）`, true);
+  else showFavFeedback(`已清理 ${missing.length} 个已下榜关注`);
 }
 
 // —— 对话框 light-dismiss 兜底（仅在浏览器不支持 closedby 属性时启用） ——
@@ -880,10 +951,17 @@ function toggleFav(name) {
     return;
   }
   if (favs.has(name)) favs.delete(name); else favs.add(name);
-  saveFavs();
+  const saved = saveFavs();
+  if (!saved.ok) {
+    const msg = saved.reason === "quota"
+      ? "浏览器存储空间已满，本次关注变更仅在当前页面有效（刷新后不保留）。"
+      : "浏览器限制本地存储，本次关注变更仅在当前页面有效（刷新后不保留）。";
+    showToast(msg, true);
+    announce(msg);
+  }
   for (const b of document.querySelectorAll(`.fav[data-fav="${CSS.escape(name)}"]`)) syncFavBtn(b, name);
   renderFavCount();
-  if (domain?.id === "fav" && !$("detail").open) { syncScopeMeta(); renderRange(); renderRows(); }
+  if (domain?.id === "fav" && !$("detail").open) { syncScopeMeta(); renderRange(); renderTicker(); renderRows(); }
 }
 function bind() {
   $("theme-toggle").addEventListener("click", toggleTheme);
@@ -893,7 +971,7 @@ function bind() {
       favs = loadFavs();
       renderFavCount();
       for (const b of document.querySelectorAll(".fav[data-fav]")) syncFavBtn(b, b.dataset.fav);
-      if (domain?.id === "fav") { syncScopeMeta(); renderRange(); renderRows(); }
+      if (domain?.id === "fav") { syncScopeMeta(); renderRange(); renderTicker(); renderRows(); }
       refreshBanner();
     }
   });
@@ -901,7 +979,7 @@ function bind() {
   bindSeg("domains", (v) => v !== state.d && selectDomain(v, { push: true }));
   bindSeg("window", (v) => { state.w = +v; computeWindow(); refresh({ ticker: true, announceText: `窗口已切换为近 ${state.w} 天` }); });
   bindSeg("sort", (v) => applySort(v));
-  bindSeg("flags", (v) => { state.f = state.f.includes(v) ? state.f.replace(v, "") : state.f + v; refresh({ ticker: true }); });
+  bindSeg("flags", (v) => { state.f = state.f.includes(v) ? state.f.replaceAll(v, "") : state.f + v; refresh({ ticker: true }); });
   for (const b of document.querySelectorAll("#flags button")) b.dataset.title = b.title;
   $("lang").addEventListener("change", (e) => { state.l = e.target.value; refresh(); });
   let t;
@@ -934,6 +1012,7 @@ function bind() {
   for (const id of ["range-min", "range-max"]) $(id).addEventListener("change", () => writeHash());
   $("more").addEventListener("click", () => { shown += PAGE; renderRows(); });
 
+  $("fav-prune")?.addEventListener("click", pruneMissingFavs);
   $("fav-export").addEventListener("click", exportFavs);
   $("fav-import").addEventListener("click", () => $("fav-file").click());
   $("fav-file").addEventListener("change", (e) => { importFavs(e.target.files?.[0]); e.target.value = ""; });
@@ -992,10 +1071,15 @@ function bind() {
     const go = e.target.closest("[data-goto]");
     if (go) { dl.close(); selectDomain(go.dataset.goto, { push: true }); window.scrollTo({ top: 0, behavior: "smooth" }); }
   });
-  dl.addEventListener("close", () => { if (domain?.id === "fav") { syncScopeMeta(); renderRange(); renderRows(); } });
+  dl.addEventListener("close", () => {
+    activeDetailName = null;
+    if (domain?.id === "fav") { syncScopeMeta(); renderRange(); renderTicker(); renderRows(); }
+  });
 
   // 支持浏览器前进/后退或直接修改 URL hash
   window.addEventListener("popstate", () => {
+    if ($("detail").open) $("detail").close();
+    if ($("compare").open) $("compare").close();
     const prevDomain = state.d;
     readHash();
     renderTray();
@@ -1010,18 +1094,29 @@ function bind() {
 
 async function main() {
   readHash();
-  // 并行拉取 index.json、mentions.json 与已知初始领域，消除首屏串行瀑布
-  const initialFile = state.d && DOMAIN_ID_RE.test(state.d) ? (VIRTUAL[state.d] ? "all" : state.d) : null;
-  const [idxRes, menRes] = await Promise.all([
+  // 并行拉取 index.json 与首屏领域 JSON（默认首页预拉 gh-trending），不让 mentions.json 阻塞首屏渲染
+  const prefetchFile = state.d && DOMAIN_ID_RE.test(state.d) ? (VIRTUAL[state.d] ? "all" : state.d) : DEFAULT_DOMAIN;
+  const mentionsPromise = fetch("data/mentions.json", { cache: "no-cache" })
+    .then(async (res) => (res.ok ? await res.json() : null))
+    .catch(() => null);
+  const [idxRes] = await Promise.all([
     fetch("data/index.json", { cache: "no-cache" }),
-    fetch("data/mentions.json", { cache: "no-cache" }).catch(() => null),
-    initialFile ? loadFile(initialFile).catch(() => null) : Promise.resolve(),
+    loadFile(prefetchFile).catch(() => null),
   ]);
   if (!idxRes.ok) throw new Error(`data/index.json ${idxRes.status}`);
   index = await idxRes.json();
   domainById = Object.fromEntries(index.domains.map((d) => [d.id, d]));
-  if (menRes && menRes.ok) {
-    try { mentions = await menRes.json(); } catch { /* ignore */ }
+  if (state.f.includes("h")) {
+    const m = await mentionsPromise;
+    if (m && m.repos) mentions = m;
+  } else {
+    mentionsPromise.then((m) => {
+      if (!m || !m.repos) return;
+      mentions = m;
+      if (domain) renderRows();
+      if ($("detail").open && activeDetailName) openDetail(activeDetailName, { reopen: false });
+      if ($("compare").open && cmpList.length >= 2) renderCompare();
+    });
   }
   const up = new Date(index.updated);
   const asOf = index.last_day ? ` · 数据截至 ${index.last_day}` : "";
@@ -1042,6 +1137,9 @@ async function main() {
   await selectDomain(state.d, { keepFilters: true, push: false });
   renderTray();
   document.querySelector("#domains button[aria-pressed='true']")?.scrollIntoView({ block: "nearest", inline: "center" });
+  if (state.c.length >= 2) {
+    await openCompare();
+  }
 }
 
 if (typeof window !== "undefined") {
@@ -1051,7 +1149,7 @@ if (typeof window !== "undefined") {
 } else if (typeof module !== "undefined") {
   module.exports = {
     metrics, fmt, fmtPct, sum, nice,
-    safeHttps, parseNum, staleDaysFrom, chartTickIndices,
+    safeHttps, parseNum, staleDaysFrom, chartTickIndices, parseHashState,
     loadFavsFrom, saveFavsTo, mergeFavImport, DOMAIN_ID_RE,
   };
 }

@@ -8,6 +8,8 @@ GET /repos/{owner}/{repo}/stargazers/history（2026-09 上线）拉精确的每�
 
 状态存在 state/repos.json，Actions 里由 data 分支带入带出。
 """
+from __future__ import annotations
+
 import http.client
 import json
 import os
@@ -131,8 +133,8 @@ def _header(headers: dict[str, str], name: str) -> str | None:
 
 
 def get(path, params=None):
-    path_q = path + ("?" + urllib.parse.urlencode(params) if params else "")
-    url = API + path_q
+    current_path_q = path + ("?" + urllib.parse.urlencode(params) if params else "")
+    url = API + current_path_q
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -143,13 +145,33 @@ def get(path, params=None):
 
     err_attempts = 0
     rl_attempts = 0
+    redirects = 0
     while err_attempts < 6 and rl_attempts < 12:
         _wait_rate_limit()
         try:
-            status, resp_headers, raw_body = _request_raw(path_q, headers)
+            status, resp_headers, raw_body = _request_raw(current_path_q, headers)
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException):
             err_attempts += 1
             time.sleep(min(2 ** err_attempts, 30))
+            continue
+
+        if status in (301, 302, 307, 308):
+            loc = _header(resp_headers, "Location")
+            if loc and redirects < 3:
+                resolved = urllib.parse.urljoin(API + current_path_q, loc)
+                parsed = urllib.parse.urlsplit(resolved)
+                if parsed.scheme == "https" and parsed.hostname == API_HOST:
+                    current_path_q = parsed.path + ("?" + parsed.query if parsed.query else "")
+                    url = API + current_path_q
+                    redirects += 1
+                    continue
+
+        if status == 202:
+            # GitHub 统计接口异步生成缓存时返回 202 Accepted，退避重试；耗尽后走失败保护
+            err_attempts += 1
+            retry_after = _header(resp_headers, "Retry-After")
+            wait = int(retry_after) if retry_after and retry_after.isdigit() else min(2 * err_attempts, 15)
+            time.sleep(max(wait, 1))
             continue
 
         if 200 <= status < 300:
@@ -194,9 +216,13 @@ def _search_once(q):
     for page in range(1, 11):
         t = time.time()
         res = get("/search/repositories", {"q": q, "sort": "stars", "order": "desc", "per_page": 100, "page": page})
+        if res is None:
+            if page == 1:
+                print(f"  warning: search returned empty/None for {q!r}", file=sys.stderr)
+            break
         if page == 1:
-            total_count = (res or {}).get("total_count", 0)
-        batch = (res or {}).get("items", [])
+            total_count = res.get("total_count", 0)
+        batch = res.get("items", [])
         items += batch
         if len(batch) < 100:
             time.sleep(max(0, 2.05 - (time.time() - t)))
@@ -215,16 +241,16 @@ def search(query, min_stars, max_stars=None, depth=0):
         q = f"{query} stars:>={min_stars} archived:false"
 
     items, total_count = _search_once(q)
-    if total_count > 1000 and len(items) >= 1000 and "stars:" not in query:
+    if total_count > 1000 and items and "stars:" not in query:
         lowest = items[-1]["stargazers_count"]
         can_split = depth < MAX_SEARCH_SPLITS and lowest > min_stars and (max_stars is None or lowest < max_stars)
         if can_split:
-            print(f"  search cap hit ({total_count} > 1000) for {q!r}; splitting <= {lowest}★", file=sys.stderr)
+            print(f"  search cap hit ({total_count} > 1000, got {len(items)}) for {q!r}; splitting <= {lowest}★", file=sys.stderr)
             more = search(query, min_stars, max_stars=lowest, depth=depth + 1)
             seen = {r["full_name"] for r in items}
             items.extend(r for r in more if r["full_name"] not in seen)
         else:
-            print(f"  warning: search cap hit ({total_count} > 1000) for {q!r}, truncated at 1000", file=sys.stderr)
+            print(f"  warning: search cap hit ({total_count} > 1000, got {len(items)}) for {q!r}, truncated", file=sys.stderr)
     return items
 
 
@@ -300,7 +326,7 @@ def accepts(d, r):
 
 
 def daily_stars(full_name, last_day):
-    """返回长度 DAYS 的列表，从旧到新，最后一项是 last_day（UTC 日序号）。"""
+    """返回长度 DAYS 的列表，从旧到新，最后一项是 last_day（UTC 日序号）；异常或结构不合法返回 None。"""
     try:
         weeks = get(f"/repos/{full_name}/stargazers/history", {"per_page": DAYS // 7 + 2})
     except RuntimeError as e:
@@ -308,22 +334,47 @@ def daily_stars(full_name, last_day):
         return None
     if weeks is None:
         return None
+    if not isinstance(weeks, list):
+        print(f"  skip {full_name}: unexpected stargazers/history payload type {type(weeks).__name__}", file=sys.stderr)
+        return None
     by_day = {}
     for w in weeks:
-        for i, n in enumerate(w["days"]):
-            by_day[w["week"] // DAY + i] = n
+        if not isinstance(w, dict):
+            print(f"  skip {full_name}: unexpected stargazers/history item {type(w).__name__}", file=sys.stderr)
+            return None
+        wk = w.get("week")
+        days_arr = w.get("days")
+        if (
+            not isinstance(wk, int)
+            or isinstance(wk, bool)
+            or not isinstance(days_arr, list)
+            or not all(isinstance(n, int) and not isinstance(n, bool) for n in days_arr)
+        ):
+            print(f"  skip {full_name}: malformed stargazers/history week entry", file=sys.stderr)
+            return None
+        for i, n in enumerate(days_arr):
+            by_day[wk // DAY + i] = n
     return [by_day.get(last_day - DAYS + 1 + k, 0) for k in range(DAYS)]
 
 
-def roll(prev, gap, stars_now):
+def _normalize_gain(raw_gain: int, gap: int, elapsed_secs: float | None) -> int:
+    """按实际采样时长把总星差值归一化到 gap 个 24h，避免跨日重复运行或 cron 抖动导致估偏。"""
+    if raw_gain <= 0 or not elapsed_secs or elapsed_secs <= 0 or gap <= 0:
+        return max(raw_gain, 0)
+    expected = gap * DAY
+    scale = max(0.25, min(4.0, expected / elapsed_secs))
+    return max(round(raw_gain * scale), 0)
+
+
+def roll(prev, gap, stars_now, elapsed_secs: float | None = None):
     """用总星数差值把上次的 daily 往后推 gap 天。差值是净增（取消点星会抵扣），由定期校准纠正。"""
-    gain = max(stars_now - prev["stars"], 0)
+    gain = _normalize_gain(max(stars_now - prev["stars"], 0), gap, elapsed_secs)
     split = [gain // gap] * gap
     split[-1] += gain - sum(split)
     return (prev["daily"] + split)[-DAYS:]
 
 
-def merge_calibrated_daily(hist, prev, gap, stars_now, history_lagging):
+def merge_calibrated_daily(hist, prev, gap, stars_now, history_lagging, elapsed_secs: float | None = None):
     """合并校准拉回的 history 与最新一日增星。
 
     当脚本在 UTC 零点后数小时内运行时，GitHub 的 /stargazers/history 对 last_day 尚未聚合完整，
@@ -331,8 +382,9 @@ def merge_calibrated_daily(hist, prev, gap, stars_now, history_lagging):
     """
     if not history_lagging or prev is None or not gap or gap <= 0 or gap > RECHECK:
         return hist
+    total_est = _normalize_gain(max(stars_now - prev["stars"], 0), gap, elapsed_secs)
     finalized_mid = sum(hist[-gap:-1]) if gap > 1 else 0
-    last_est = max(stars_now - prev["stars"] - finalized_mid, 0)
+    last_est = max(total_est - finalized_mid, 0)
     return hist[:-1] + [last_est]
 
 
@@ -496,8 +548,8 @@ def main():
                 "language": r.get("language"),
                 "stars": r["stargazers_count"],
                 "forks": r["forks_count"],
-                "created": r["created_at"][:10],
-                "pushed": r["pushed_at"][:10],
+                "created": (r.get("created_at") or "")[:10],
+                "pushed": (r.get("pushed_at") or r.get("created_at") or "")[:10],
                 "topics": r.get("topics", [])[:12],
             }
 
@@ -513,15 +565,20 @@ def main():
             if i % 200 == 0:
                 print(f"  {i}/{len(todo)}", file=sys.stderr)
 
-    new_state = {"day": last_day, "repos": {}, "trending_seen": trending_seen}
+    now_ts = int(now)
+    state_ts = state.get("ts")
+    new_state = {"day": last_day, "ts": now_ts, "repos": {}, "trending_seen": trending_seen}
     drift = []  # 对比已定稿日期：上一周期差值滚动估计 vs history 精确值
     for name, m in meta.items():
         prev = state["repos"].get(name)
         base = m["stars"]
+        base_ts = now_ts
         chk = prev.get("chk") if prev else None
+        prev_ts = (prev.get("ts") if prev else None) or state_ts
+        elapsed_secs = (now_ts - prev_ts) if (prev_ts and now_ts > prev_ts) else None
         if fetched.get(name) is not None:
             hist = fetched[name]
-            daily = merge_calibrated_daily(hist, prev, gap, m["stars"], history_lagging)
+            daily = merge_calibrated_daily(hist, prev, gap, m["stars"], history_lagging, elapsed_secs=elapsed_secs)
             chk = last_day
             if prev is not None and gap and 0 < gap <= RECHECK:
                 # 只对比已定稿的日期（扣除可能尚未聚合完整的 last_day）
@@ -531,18 +588,21 @@ def main():
                     real_val = sum(hist[-(gap + span):-gap])
                     drift.append((est_val, real_val))
                 elif not history_lagging:
-                    drift.append((sum(roll(prev, gap, m["stars"])[-gap:]), sum(hist[-gap:])))
+                    drift.append((sum(roll(prev, gap, m["stars"], elapsed_secs=elapsed_secs)[-gap:]), sum(hist[-gap:])))
         elif prev is None:
             continue  # 还没有历史数据，下次运行再补
         elif gap == 0:
-            daily, base = prev["daily"], prev["stars"]  # 同一天重复运行：差值留到下次
+            daily, base = prev["daily"], prev["stars"]  # 同一天重复运行：保留原基准星数及原采样时间戳
+            base_ts = prev_ts
         else:
-            daily = roll(prev, gap, m["stars"])
+            daily = roll(prev, gap, m["stars"], elapsed_secs=elapsed_secs)
         m["daily"] = daily
         m["flags"], m["flag_notes"] = flags(m, last_day)
         entry = {"stars": base, "daily": daily}
         if chk is not None:
             entry["chk"] = chk
+        if base_ts is not None and base_ts != now_ts:
+            entry["ts"] = base_ts
         new_state["repos"][name] = entry
 
     apply_owner_anomaly(meta)
@@ -551,7 +611,11 @@ def main():
     for n in transient_missing:
         if n not in new_state["repos"] and n in state["repos"]:
             # 下次恢复访问时强制用 history 接口重新校准，避免跳过当天后 daily 错位
-            new_state["repos"][n] = {**state["repos"][n], "chk": 0}
+            prev_entry = dict(state["repos"][n])
+            prev_entry["chk"] = 0
+            if "ts" not in prev_entry and state_ts is not None:
+                prev_entry["ts"] = state_ts
+            new_state["repos"][n] = prev_entry
             preserved += 1
     if preserved:
         print(f"preserved {preserved} repo state(s) after transient repo_info failure", file=sys.stderr)

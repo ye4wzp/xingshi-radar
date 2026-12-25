@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync Xingshi GitHub Trend Radar data from GitHub data branch
+
+[Timer]
+OnCalendar=*-*-* 00/2:15:00 UTC
+RandomizedDelaySec=180
+Persistent=true
+
+[Install]
+WantedBy=timers.target

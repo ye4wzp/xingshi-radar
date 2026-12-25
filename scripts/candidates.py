@@ -4,6 +4,8 @@
 只读：复用 scripts/radar.py（支持 RADAR_DATA 环境变量指向线上数据），结果以 Markdown 表格打印到标准输出。
 用法：python3 scripts/candidates.py [领域 id，默认 finance] [--top 30] [--min-gain 50] [--max-stars N] [--exclude-dir <dir>] > candidates.md
 """
+from __future__ import annotations
+
 import argparse
 import os
 import sys

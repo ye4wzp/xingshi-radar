@@ -5,6 +5,8 @@
 10-20 秒即可覆盖全部在榜仓库。只收链接直指仓库（或其 issue/子页面）的帖子；发在博客、X、Reddit 上的
 讨论查不到，所以「没找到」不等于「没有外部讨论」。
 """
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -188,9 +190,10 @@ def main():
         )
         sys.exit(1)
 
-    if failed >= len(slices) and not all_hits and prev_path.exists():
+    if slices and failed >= len(slices) and not all_hits:
+        action = f"keeping existing {prev_path}" if prev_path.exists() else f"refusing to write empty {prev_path}"
         print(
-            f"hn mentions: all {len(slices)} slice(s) failed ({failed} errors); keeping existing {prev_path}",
+            f"hn mentions: all {len(slices)} slice(s) failed ({failed} errors); {action}",
             file=sys.stderr,
         )
         sys.exit(1)

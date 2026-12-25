@@ -46,7 +46,17 @@
   <p class="code">ERROR 404</p>
   <h1>页面不存在</h1>
   <p>你访问的地址在「星势 · GitHub 领域趋势榜」中未找到，可能已移动或输入有误。</p>
-  <a href="/">返回趋势榜首页</a>
+  <a id="home-link" href="./">返回趋势榜首页</a>
 </main>
+<script>
+  (function () {
+    var a = document.getElementById("home-link");
+    if (!a) return;
+    var p = location.pathname;
+    a.href = (location.hostname.endsWith(".github.io") && (p === "/xingshi-radar" || p.indexOf("/xingshi-radar/") === 0))
+      ? "/xingshi-radar/"
+      : "/";
+  })();
+</script>
 </body>
 </html>

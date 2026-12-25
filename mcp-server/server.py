@@ -80,7 +80,7 @@ class Mention(TypedDict):
 
 
 class Peak(TypedDict):
-    date: str
+    date: str | None
     gain: int
     hn_nearby: list[Mention]
 

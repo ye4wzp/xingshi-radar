@@ -34,7 +34,7 @@ GitHub 官方 Trending 只有总榜和语言榜，很难按细分领域（如 AI
 只按 topic 搜索会漏掉很多项目。实测 2026-10-06 的 GitHub 官方 Trending（日、周、月榜合计 40 个），有 52% 不在按 topic 收录的榜单里，其中包括 `anthropics/claude-code`、`deepseek-ai/DeepGEMM`。所以加了两个不看标签的来源：
 
 - **GitHub 官方热榜**（`"source": "trending"`）：每天抓 Trending 的日、周、月榜，以及 `languages` 里列出的语言分榜，一次大约 300 个仓库。收录的是**近 7 天上过榜**的仓库（上榜日期记在状态文件的 `trending_seen` 里），避免同一天内 Trending 波动导致仓库闪进闪出。网页结构变化时只告警，不影响其他领域。
-- **新秀雷达**：近 90 天新建、≥500★ 的仓库。搜索条件里的 `{date-90}` 会自动替换成 90 天前的日期；按创建时间拆成两段搜，避开单条搜索最多 1000 条的上限。
+- **新秀雷达**：近 90 天新建、≥500★ 的仓库。搜索条件里的 `{date-90}` 会自动替换成 90 天前的日期；按创建时间拆成三段搜（单段超 1000 条时再按星数区间自动二分），避开单条搜索上限。
 
 这两个来源标了 `"radar": true`，抓到的仓库会按名称和描述匹配各主题领域的 `keywords`，满足该领域的 `min_stars` 和排除规则就会补进对应领域。英文关键词按整词匹配（`cli` 不会命中 `PostgreSQL client`），中文按子串匹配。
 
@@ -63,7 +63,7 @@ GitHub 官方 Trending 只有总榜和语言榜，很难按细分领域（如 AI
 | 工具 | 作用 |
 |---|---|
 | `list_domains` | 列出领域 id、分组、门槛、仓库数，以及数据截至日期 |
-| `top_repos` | 某个领域或 `all` 的榜单，参数与网页筛选项一一对应：`window`、`sort`、星数范围、语言、关键词、`hide`、`limit` |
+| `top_repos` | 某个领域或 `all` 的榜单，参数与网页筛选项一一对应：`window`、`sort`、星数范围、语言、关键词、`hide`、`only_hn`、`max_age_days`、`active_within_days`、`limit` |
 | `get_repo` | 单个仓库的详情、异常原因、所属领域、增星峰值和对应 HN 帖子、90 天每日增星 |
 | `compare_repos` | 2 到 6 个仓库并排对比 |
 
@@ -124,7 +124,7 @@ GitHub 自 2026-06 起不再公开 stargazers 列表，目前唯一的数据源�
 - **超限自动拆分与配额控制**：单条 GitHub Search 命中 1,000 条上限时按星数区间自动二分补全；单次运行最多调用 `HISTORY_BUDGET`（默认 `4000`）次 history 接口，超出部分自动留给下次运行。
 - **自动测试**：运行 `python3 -m unittest discover -s tests -v` 可校验领域配置、反刷星规则、HN 反向抓取逻辑、缓存刷新以及 Python (`radar.py`) 与前端 (`site/app.js`) 指标公式的一致性。
 
-日常每天约调 1300 次接口，Actions 自带的 `GITHUB_TOKEN`（1000 次/小时）一个多小时可跑完。首次全量补数据约需 9000 次；想提速可在仓库 Secrets 中配置 `GH_PAT`（fine-grained token，仅需 Public Repo 只读权限，额度提升至 5000 次/小时）。
+日常每天约调 1700 次接口，Actions 自带的 `GITHUB_TOKEN`（1000 次/小时）约 11–15 分钟跑完。首次全量补数据约需 9000 次；想提速可在仓库 Secrets 中配置 `GH_PAT`（fine-grained token，仅需 Public Repo 只读权限，额度提升至 5000 次/小时）。自建 VPS 镜像同步脚本、systemd 定时单元与 Nginx 配置模板见 `deploy/`。
 
 ## 自定义领域
 

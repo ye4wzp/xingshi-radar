@@ -1,0 +1,12 @@
+[Unit]
+Description=Xingshi GitHub Trend Radar data sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opsadmin
+Group=opsadmin
+WorkingDirectory=/srv/xingshi-radar
+ExecStart=/srv/xingshi-radar/vps-update.sh
+Nice=10
